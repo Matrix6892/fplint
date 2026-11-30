@@ -138,7 +138,17 @@ pub fn command(cli: &Config) -> Result<(String, u8), String> {
     let files = sources(&root, &settings, cli)?;
     let manifest = load(&root)?;
     if cli.action == Action::Obligations {
-        let mut open = seal::analyze_obligations(&files, manifest.as_ref());
+        let candidate = files.iter().any(|(file, src)| {
+            selected(file)
+                && !file.split('/').any(|part| part == "tests")
+                && (src.contains("todo") || src.contains("unimplemented"))
+                && !crate::domain::rules::extract_obligations(file, src).is_empty()
+        });
+        let mut open = if candidate {
+            seal::analyze_obligations(&files, manifest.as_ref())
+        } else {
+            Vec::new()
+        };
         open.retain(|o| selected(&o.file));
         return Ok((
             seal::checklist(&open, &cli.format),

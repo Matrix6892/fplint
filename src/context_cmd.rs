@@ -98,9 +98,8 @@ fn command(cli: &Config) -> Result<String, String> {
         )
         .map_err(|e| format!("{}:{line}: {e:?}", path.display()));
     }
-    let outlines: Vec<_> = sources
-        .iter()
-        .map(|(n, s)| Outline::read(n, s, &settings.pure, &manifest))
-        .collect();
+    let outlines = crate::parallel_files(&sources, |(n, s)| {
+        Outline::read(n, s, &settings.pure, &manifest)
+    })?;
     Ok(context::map(&outlines, &cli.format))
 }

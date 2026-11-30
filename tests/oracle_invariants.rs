@@ -489,3 +489,46 @@ fn implicit_package_check_uses_resolved_target_directories() {
     ws.write("engine/domain/clock.rs", "fn now(){std::time::Instant::now();}");
     ws.run(&["--no-clippy"], 1);
 }
+
+#[test]
+fn single_package_edit_loop_runs_without_external_tools() {
+    let ws = Workspace::new();
+    ws.package(".", "loop_fixture", "", "pub fn score() -> u8 { 3 }");
+    for args in [
+        &["--no-clippy", "--format", "json", "src"][..],
+        &["obligations"], &["seal"], &["seal", "--check"],
+        &["map", "src"], &["context", "src/lib.rs:1"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_fplint")).args(args)
+            .current_dir(&ws.0).env("PATH", "/nonexistent").output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert!(!String::from_utf8(out.stdout).unwrap().contains(ws.0.to_str().unwrap()));
+    }
+}
+
+#[test]
+fn cached_metadata_detects_equal_length_changes_with_restored_timestamp() {
+    let ws = Workspace::new();
+    ws.package(".", "cache_a", "[lib]\npath='logic/lib.rs'", "");
+    ws.write("logic/lib.rs", "");
+    ws.write("Cargo.lock", "# a\n");
+    let manifest = ws.0.join("Cargo.toml");
+    let run = || Command::new(env!("CARGO_BIN_EXE_fplint"))
+        .arg("obligations").current_dir(&ws.0).env("CARGO_TARGET_DIR", &ws.0)
+        .env("PATH", "/nonexistent").output().unwrap().status.code();
+    let warm = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_fplint"))
+            .arg("obligations").current_dir(&ws.0).env("CARGO_TARGET_DIR", &ws.0)
+            .output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(run(), Some(0));
+    };
+    for (path, from, to) in [(manifest, "cache_a", "cache_b"), (ws.0.join("Cargo.lock"), "# a", "# b")] {
+        warm();
+        let time = fs::metadata(&path).unwrap().modified().unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        fs::write(&path, content.replace(from, to)).unwrap();
+        fs::File::open(&path).unwrap().set_modified(time).unwrap();
+        assert_eq!(run(), Some(2));
+    }
+}

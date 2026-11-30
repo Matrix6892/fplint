@@ -2,27 +2,29 @@
 //! Комментарии отбрасываются, строки и числа сворачиваются в `Literal`.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Tok {
-    Ident(String),
-    Lifetime(String),
+pub enum Tok<S = String> {
+    Ident(S),
+    Lifetime(S),
     Punct(char),
     Literal,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Token {
-    pub tok: Tok,
+pub struct Token<S = String> {
+    pub tok: Tok<S>,
     pub line: usize,
     pub col: usize,
     pub start: usize,
     pub end: usize,
+    pub(crate) close_distance: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Comment {
+// fplint: allow(struct-lifetime): comment text is a local view into the scanned source
+pub struct Comment<'a> {
     pub line: usize,
     pub col: usize,
-    pub text: String,
+    pub text: &'a str,
     pub is_doc: bool,
 }
 
@@ -33,17 +35,18 @@ pub struct LexError {
     pub message: String,
 }
 
-#[derive(Debug, Default)]
-pub struct LexOutput {
-    pub tokens: Vec<Token>,
-    pub comments: Vec<Comment>,
+#[derive(Debug)]
+// fplint: allow(struct-lifetime): the scan borrows its caller's source until rule evaluation completes
+pub struct LexOutput<'a, S> {
+    pub tokens: Vec<Token<S>>,
+    pub comments: Vec<Comment<'a>>,
     pub errors: Vec<LexError>,
 }
 
-impl Token {
+impl<S: AsRef<str>> Token<S> {
     pub fn ident(&self) -> Option<&str> {
         if let Tok::Ident(name) = &self.tok {
-            Some(name)
+            Some(name.as_ref())
         } else {
             None
         }
@@ -71,15 +74,39 @@ impl Token {
 }
 
 pub fn lex(src: &str) -> Vec<Token> {
-    lex_full(src).tokens
+    tokenize(src).tokens
 }
 
 /// Columns count Unicode scalar values. Offsets index the original UTF-8 bytes.
-pub fn lex_full(src: &str) -> LexOutput {
-    let mut output = LexOutput::default();
+pub fn lex_full(src: &str) -> LexOutput<'_, &str> {
+    tokenize(src)
+}
+
+fn tokenize<'a, S: From<&'a str>>(src: &'a str) -> LexOutput<'a, S> {
+    let mut output = LexOutput {
+        tokens: Vec::new(),
+        comments: Vec::new(),
+        errors: Vec::new(),
+    };
     let mut rest = src;
     let (mut line, mut col) = (1, 1);
-    while let Some(ch) = rest.chars().next() {
+    while let Some(&byte) = rest.as_bytes().first() {
+        if byte == b' ' || byte == b'\t' {
+            let len = rest
+                .bytes()
+                .take_while(|b| matches!(b, b' ' | b'\t'))
+                .count();
+            rest = &rest[len..];
+            col += len;
+            continue;
+        }
+        let ch = if byte.is_ascii() {
+            char::from(byte)
+        } else if let Some(ch) = rest.chars().next() {
+            ch
+        } else {
+            break;
+        };
         let (kind, len) = scan(rest, ch);
         let (piece, next) = rest.split_at(len);
         let start = src.len() - rest.len();
@@ -90,11 +117,12 @@ pub fn lex_full(src: &str) -> LexOutput {
                 col,
                 start,
                 end: start + len,
+                close_distance: 0,
             }),
             Piece::Comment => output.comments.push(Comment {
                 line,
                 col,
-                text: piece.to_owned(),
+                text: piece,
                 is_doc: doc_comment(piece),
             }),
             Piece::Error(message) => output.errors.push(LexError {
@@ -104,12 +132,16 @@ pub fn lex_full(src: &str) -> LexOutput {
             }),
             Piece::Space => {}
         }
-        for scalar in piece.chars() {
-            if scalar == '\n' {
-                line += 1;
-                col = 1;
-            } else {
-                col += 1;
+        if len == 1 && byte != b'\n' {
+            col += 1;
+        } else {
+            for scalar in piece.chars() {
+                if scalar == '\n' {
+                    line += 1;
+                    col = 1;
+                } else {
+                    col += 1;
+                }
             }
         }
         rest = next;
@@ -117,8 +149,8 @@ pub fn lex_full(src: &str) -> LexOutput {
     output
 }
 
-enum Piece {
-    Token(Tok),
+enum Piece<S> {
+    Token(Tok<S>),
     Comment,
     Space,
     Error(&'static str),
@@ -136,14 +168,19 @@ fn word_len(s: &str) -> usize {
         .unwrap_or(s.len())
 }
 
-fn delimited(end: Option<usize>, len: usize, kind: Piece, problem: &'static str) -> (Piece, usize) {
+fn delimited<S>(
+    end: Option<usize>,
+    len: usize,
+    kind: Piece<S>,
+    problem: &'static str,
+) -> (Piece<S>, usize) {
     match end {
         Some(end) => (kind, end),
         None => (Piece::Error(problem), len),
     }
 }
 
-fn scan(s: &str, ch: char) -> (Piece, usize) {
+fn scan<'a, S: From<&'a str>>(s: &'a str, ch: char) -> (Piece<S>, usize) {
     if ch.is_whitespace() {
         return (Piece::Space, ch.len_utf8());
     }
@@ -236,7 +273,7 @@ fn raw_string_end(body: &str, hashes: &str) -> Option<usize> {
         .map(|at| at + hashes.len())
 }
 
-fn literal(s: &str) -> Option<(Piece, usize)> {
+fn literal<S>(s: &str) -> Option<(Piece<S>, usize)> {
     let raw = s
         .strip_prefix("br")
         .or_else(|| s.strip_prefix("cr"))
@@ -291,7 +328,8 @@ mod tests {
     #[test]
     fn truncated_literals_and_comments_report_the_opener() {
         for tail in ["\"x\\\"", "r##\"x\"#", "/* /* */"] {
-            let out = lex_full(&format!("α\n β {tail}"));
+            let input = format!("α\n β {tail}");
+            let out = lex_full(&input);
             assert_eq!(out.errors.len(), 1);
             assert_eq!((out.errors[0].line, out.errors[0].col), (2, 4));
         }

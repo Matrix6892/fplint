@@ -125,7 +125,12 @@ fn execute(
     } else {
         locate_manifest(&cwd, &selection)?
     };
-    let meta = manifest.as_deref().map(workspace).transpose()?;
+    let load = if cli.action == Action::Check && !cli.run_clippy {
+        workspace
+    } else {
+        cargo_workspace
+    };
+    let meta = manifest.as_deref().map(load).transpose()?;
     r.coverage.metadata_ok = meta.is_some();
     let root = meta
         .as_ref()
@@ -203,6 +208,78 @@ fn canonical(path: &Path) -> Result<PathBuf, String> {
 }
 
 fn workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
+    let root = manifest.parent().ok_or("manifest has no parent")?;
+    let src = fs::read_to_string(manifest).map_err(|e| e.to_string())?;
+    let target =
+        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    if root.ancestors().skip(1).any(|p| p.join("Cargo.toml").exists()) {
+        return cargo_workspace(manifest);
+    }
+    if let Some(meta) = metadata::single_package(manifest, &src, target.clone()) {
+        return Ok(meta);
+    }
+    // Workspace membership can change through globs without any manifest edit.
+    if src.contains("workspace") {
+        return cargo_workspace(manifest);
+    }
+    let cache_dir = target.join(".fplint-cache");
+    if fs::create_dir_all(&cache_dir).is_err() {
+        return cargo_workspace(manifest);
+    }
+    let cache = cache_dir.join(report::stable_id(
+        "metadata-v2",
+        &manifest.to_string_lossy(),
+        "",
+    ));
+    let stamp = || -> Option<String> {
+        let mut stamp = String::new();
+        for path in [manifest.to_owned(), root.join("Cargo.lock")] {
+            if !path.try_exists().ok()? {
+                stamp.push_str("missing ");
+                continue;
+            }
+            let info = fs::metadata(&path).ok()?;
+            stamp.push_str(&format!(
+                "{:?} {} {} ",
+                info.modified().ok()?,
+                info.len(),
+                metadata::sha256(&fs::read(path).ok()?)?
+            ));
+        }
+        for dir in ["", "src", "src/bin", "examples", "tests", "benches"] {
+            stamp.push_str(&format!(
+                "{:?} ",
+                fs::metadata(root.join(dir)).and_then(|m| m.modified()).ok()
+            ));
+        }
+        Some(stamp)
+    };
+    let initial = stamp();
+    if let Some(key) = &initial {
+        if let Ok(saved) = fs::read_to_string(&cache) {
+            if let Some((saved_key, raw)) = saved.split_once('\n') {
+                if key == saved_key {
+                    if let Ok(meta) = metadata::parse(raw) {
+                        return Ok(meta);
+                    }
+                }
+            }
+        }
+    }
+    let raw = cargo_metadata(manifest)?;
+    let meta = metadata::parse(&raw)?;
+    if let Some(key) = initial.filter(|before| stamp().as_ref() == Some(before)) {
+        // Cache publication is best effort. Cargo already provided a valid result.
+        let _publication = atomic_write(&cache, &format!("{key}\n{raw}"));
+    }
+    Ok(meta)
+}
+
+fn cargo_workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
+    metadata::parse(&cargo_metadata(manifest)?)
+}
+
+fn cargo_metadata(manifest: &Path) -> Result<String, String> {
     let mut cmd = Process::new("cargo");
     cmd.args([
         "metadata",
@@ -212,7 +289,7 @@ fn workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
         "--manifest-path",
     ])
     .arg(manifest);
-    metadata::parse(&checked(&mut cmd)?)
+    checked(&mut cmd)
 }
 fn checked(cmd: &mut Process) -> Result<String, String> {
     let output = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
@@ -289,6 +366,48 @@ fn doctor(root: &Path, r: &mut Report) -> Result<(), String> {
     Ok(())
 }
 
+fn audit_head_file(path: &Path, cwd: &Path, report: &mut Report) -> Result<(), String> {
+    let path = canonical(path)?;
+    let Some(repo) = path.ancestors().find(|p| p.join(".git").exists()) else {
+        return Ok(());
+    };
+    let relative = path.strip_prefix(repo).map_err(|e| e.to_string())?;
+    let old = Process::new("git")
+        .current_dir(repo)
+        .arg("show")
+        .arg(format!("HEAD:{}", relative.display()))
+        .output()
+        .map_err(|e| e.to_string())?;
+    if old.status.success() {
+        let before = String::from_utf8(old.stdout).map_err(|e| e.to_string())?;
+        let after = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let name = path
+            .strip_prefix(cwd)
+            .unwrap_or(relative)
+            .to_str()
+            .ok_or("non-UTF8 source path")?;
+        for n in diff::audit_test_integrity(name, Some(&before), Some(&after)) {
+            report.notices.push(report::Notice {
+                file: format!("{}:{}", n.file, n.line),
+                message: format!("test {}: {:?}", n.test, n.kind),
+            });
+        }
+        report.coverage.git_diff_ok = true;
+    }
+    Ok(())
+}
+
+fn scope_name<'a>(path: &'a Path, cwd: &Path) -> &'a str {
+    let relative = path.strip_prefix(cwd).unwrap_or(path);
+    if relative.as_os_str().is_empty() {
+        "."
+    } else if relative.is_absolute() {
+        relative.file_name().and_then(|s| s.to_str()).unwrap_or(".")
+    } else {
+        relative.to_str().unwrap_or(".")
+    }
+}
+
 fn scan(
     cli: &Config,
     cwd: &Path,
@@ -299,11 +418,33 @@ fn scan(
     snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
     let roots = cli.scan_roots(cwd, dirs, r);
+    if cli.flags.contains(&Flag::ExplicitPaths) {
+        r.coverage.scope_desc = cli
+            .paths
+            .iter()
+            .map(|name| scope_name(Path::new(name), cwd))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
     let config_root = meta.map(|m| m.workspace_root.as_path()).unwrap_or(cwd);
     let excluded: Vec<_> = settings.exclude.iter().map(|p| config_root.join(p))
         .filter(|p| !cli.flags.contains(&Flag::ExplicitPaths) || !roots.iter().any(|root| root.starts_with(p)))
         .collect();
-    let changed = git_changes(cli, &roots, dirs, meta, &excluded, r)?;
+    let changed = if cli.action == Action::Check
+        && !cli.run_clippy
+        && cli.telemetry.is_none()
+        && cli.scope == Scope::All
+        && cli.base == "HEAD"
+    {
+        if cli.flags.contains(&Flag::ExplicitPaths) {
+            for path in roots.iter().filter(|path| path.is_file()) {
+                audit_head_file(path, cwd, r)?;
+            }
+        }
+        None
+    } else {
+        git_changes(cli, &roots, dirs, meta, &excluded, r)?
+    };
     let mut files = BTreeSet::new();
     let mut visited = BTreeSet::new();
     let scan_roots = match meta {
@@ -332,6 +473,7 @@ fn scan(
             r.tool_problems.push(e);
         }
     }
+    let mut sources = Vec::new();
     for path in files {
         if changed.as_ref().is_some_and(|paths| !paths.contains(&path)) {
             continue;
@@ -351,30 +493,67 @@ fn scan(
             fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))
         };
         match src {
-            Ok(src) => {
-                let out = rules::check_detailed(name, &src, &settings.options());
-                r.findings.extend(out.findings);
-                r.obligations
-                    .extend(out.obligations.into_iter().map(|o| report::Obligation {
-                        file: o.file,
-                        line: o.line,
-                        fn_name: o.enclosing_fn_name.unwrap_or_default(),
-                        kind: o.kind,
-                    }));
-                if cli.action == Action::Verify {
-                    r.changed_lines
-                        .entry(name.into())
-                        .or_insert_with(|| (1..=src.lines().count()).collect());
-                }
-                r.coverage.files_scanned += 1;
-                if cli.telemetry.is_some() {
-                    snapshots.push((name.into(), src));
-                }
-            }
+            Ok(src) => sources.push((name.to_owned(), src)),
             Err(e) => r.tool_problems.push(e),
         }
     }
+    check_sources(sources, cli, settings, r, snapshots)
+}
+
+fn check_sources(
+    sources: Vec<(String, String)>,
+    cli: &Config,
+    settings: &Settings,
+    r: &mut Report,
+    snapshots: &mut Vec<(String, String)>,
+) -> Result<(), String> {
+    let options = settings.options();
+    let outputs = parallel_files(&sources, |(name, src)| {
+        rules::check_detailed(name, src, &options)
+    })?;
+    for ((name, src), out) in sources.into_iter().zip(outputs) {
+        r.findings.extend(out.findings);
+        r.obligations
+            .extend(out.obligations.into_iter().map(|o| report::Obligation {
+                file: o.file,
+                line: o.line,
+                fn_name: o.enclosing_fn_name.unwrap_or_default(),
+                kind: o.kind,
+            }));
+        if cli.action == Action::Verify {
+            r.changed_lines
+                .entry(name.clone())
+                .or_insert_with(|| (1..=src.lines().count()).collect());
+        }
+        r.coverage.files_scanned += 1;
+        if cli.telemetry.is_some() {
+            snapshots.push((name, src));
+        }
+    }
     Ok(())
+}
+
+fn parallel_files<T: Send>(
+    files: &[(String, String)],
+    run: impl Fn(&(String, String)) -> T + Sync,
+) -> Result<Vec<T>, String> {
+    if files.len() < 8 {
+        return Ok(files.iter().map(run).collect());
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = files
+            .chunks(files.len().div_ceil(workers))
+            .map(|chunk| scope.spawn(|| chunk.iter().map(&run).collect::<Vec<_>>()))
+            .collect();
+        let mut out = Vec::with_capacity(files.len());
+        for handle in handles {
+            out.extend(handle.join().map_err(|_| "source worker failed")?);
+        }
+        Ok(out)
+    })
 }
 
 fn collect_files(
@@ -386,10 +565,11 @@ fn collect_files(
     visited: &mut BTreeSet<PathBuf>,
     with_tests: bool,
 ) -> Result<(), String> {
-    let mut pending = vec![root.to_owned()];
+    let mut pending = vec![canonical(root)?];
     while let Some(path) = pending.pop() {
-        let path = canonical(&path)?;
-        if with_tests && !path.starts_with(root) {continue;}
+        if with_tests && !path.starts_with(root) {
+            continue;
+        }
         if excluded.iter().any(|p| path.starts_with(p))
             || meta.is_some_and(|m| !m.in_scope(&path, dirs))
         {
@@ -418,7 +598,14 @@ fn collect_files(
                 if !s.starts_with('.')
                     && s != "target" && (with_tests || !matches!(s, "tests"|"benches"|"examples"))
                 {
-                    pending.push(entry.path());
+                    let child = entry.path();
+                    pending.push(
+                        if entry.file_type().map_err(|e| e.to_string())?.is_symlink() {
+                            canonical(&child)?
+                        } else {
+                            child
+                        },
+                    );
                 }
             }
         } else if !ty.is_dir() {

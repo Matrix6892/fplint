@@ -266,37 +266,44 @@ pub fn is_pure_path(path: &str, pure_names: &[String]) -> bool {
 
 // ---------- общие помощники по токенам ----------
 
-fn is_path_sep(tokens: &[Token], at: usize) -> bool {
+fn is_path_sep<S: AsRef<str>>(tokens: &[Token<S>], at: usize) -> bool {
     let colon = |index: usize| tokens.get(index).is_some_and(|t| t.is_punct(':'));
     colon(at) && colon(at + 1)
 }
 
 /// Индекс скобки, закрывающей ту, что стоит на позиции `open`. Для `<` стрелка `->` не считается.
-fn matching_close(tokens: &[Token], open: usize) -> usize {
-    let (opening, closing) = match tokens.get(open).and_then(Token::punct) {
-        Some('(') => ('(', ')'),
-        Some('[') => ('[', ']'),
-        Some('{') => ('{', '}'),
-        Some('<') => ('<', '>'),
-        Some(_) | None => return open,
-    };
-    let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate().skip(open) {
-        let is_arrow =
-            closing == '>' && index > 0 && tokens.get(index - 1).is_some_and(|t| t.is_punct('-'));
-        if token.is_punct(opening) {
-            depth += 1;
-        } else if token.is_punct(closing) && !is_arrow {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return index;
-            }
-        }
-    }
-    tokens.len().saturating_sub(1)
+fn matching_close<S: AsRef<str>>(tokens: &[Token<S>], open: usize) -> usize {
+    tokens.get(open).map_or(open, |t| {
+        open.saturating_add(t.close_distance)
+            .min(tokens.len().saturating_sub(1))
+    })
 }
 
-fn test_attribute(tokens: &[Token]) -> bool {
+// Relative distances keep slice-local lookups valid for nested attribute predicates.
+fn index_closes<S: AsRef<str>>(tokens: &mut [Token<S>]) {
+    let mut stacks: [Vec<usize>; 4] = Default::default();
+    for i in 0..tokens.len() {
+        let (group, opening) = match tokens[i].punct() {
+            Some('(') => (0, true),
+            Some(')') => (0, false),
+            Some('[') => (1, true),
+            Some(']') => (1, false),
+            Some('{') => (2, true),
+            Some('}') => (2, false),
+            Some('<') => (3, true),
+            Some('>') if i == 0 || !tokens[i - 1].is_punct('-') => (3, false),
+            _ => continue,
+        };
+        if opening {
+            tokens[i].close_distance = tokens.len() - 1 - i;
+            stacks[group].push(i);
+        } else if let Some(open) = stacks[group].pop() {
+            tokens[open].close_distance = i - open;
+        }
+    }
+}
+
+fn test_attribute<S: AsRef<str>>(tokens: &[Token<S>]) -> bool {
     let names: Vec<_> = tokens.iter().filter_map(Token::ident).collect();
     if tokens.len() == 1 {
         return matches!(names.as_slice(), ["test"] | ["rstest"]);
@@ -313,7 +320,7 @@ fn test_attribute(tokens: &[Token]) -> bool {
             .is_some_and(requires_test)
 }
 
-fn requires_test(predicate: &[Token]) -> bool {
+fn requires_test<S: AsRef<str>>(predicate: &[Token<S>]) -> bool {
     if predicate.len() == 1 {
         return predicate.first().is_some_and(|t| t.is_ident("test"));
     }
@@ -340,13 +347,15 @@ fn requires_test(predicate: &[Token]) -> bool {
 }
 
 /// Remove test items and quoted macro input together with their suppressions.
-pub(crate) fn production_code(
-    mut tokens: Vec<Token>,
-    mut comments: Vec<Comment>,
-) -> (Vec<Token>, Vec<Comment>) {
+pub(crate) fn production_code<'a, S: AsRef<str>>(
+    mut tokens: Vec<Token<S>>,
+    mut comments: Vec<Comment<'a>>,
+) -> (Vec<Token<S>>, Vec<Comment<'a>>) {
+    index_closes(&mut tokens);
     let mut skip = 0;
     let mut scope_depth = 0usize;
     let mut excluded = Vec::new();
+    let mut mask = vec![true; tokens.len()];
     for (i, t) in tokens.iter().enumerate() {
         if i < skip {
             continue;
@@ -376,6 +385,7 @@ pub(crate) fn production_code(
         }
         if i < skip {
             if let Some(last) = tokens.get(skip - 1) {
+                mask[i..skip].fill(false);
                 excluded.push(((t.line, t.col), (last.line, last.col)));
             }
         } else {
@@ -386,16 +396,24 @@ pub(crate) fn production_code(
             }
         }
     }
-    let kept = |pos| {
-        let i = excluded.partition_point(|(_, end)| *end < pos);
-        !excluded.get(i).is_some_and(|(start, _)| *start <= pos)
-    };
-    comments.retain(|c| kept((c.line, c.col)));
-    tokens.retain(|t| kept((t.line, t.col)));
+    if excluded.is_empty() {
+        return (tokens, comments);
+    }
+    let mut ranges = excluded.into_iter().peekable();
+    comments.retain(|c| {
+        let pos = (c.line, c.col);
+        while ranges.peek().is_some_and(|(_, end)| *end < pos) {
+            ranges.next();
+        }
+        ranges.peek().is_none_or(|(start, _)| pos < *start)
+    });
+    let mut keep = mask.into_iter();
+    tokens.retain(|_| keep.next().unwrap_or(false));
+    index_closes(&mut tokens);
     (tokens, comments)
 }
 
-fn scope_end(tokens: &[Token], mut i: usize) -> usize {
+fn scope_end<S: AsRef<str>>(tokens: &[Token<S>], mut i: usize) -> usize {
     while let Some(t) = tokens.get(i) {
         if t.is_punct('}') {
             break;
@@ -408,7 +426,7 @@ fn scope_end(tokens: &[Token], mut i: usize) -> usize {
     i
 }
 
-fn item_end(tokens: &[Token], from: usize) -> usize {
+fn item_end<S: AsRef<str>>(tokens: &[Token<S>], from: usize) -> usize {
     let mut i = from;
     while let Some(t) = tokens.get(i) {
         match t.punct() {
@@ -428,7 +446,7 @@ pub fn extract_obligations(file: &str, src: &str) -> Vec<Obligation> {
     obligations_in(file, &tokens)
 }
 
-fn obligations_in(file: &str, tokens: &[Token]) -> Vec<Obligation> {
+fn obligations_in<S: AsRef<str>>(file: &str, tokens: &[Token<S>]) -> Vec<Obligation> {
     let mut result = Vec::new();
     let mut functions = Vec::new();
     for (i, t) in tokens.iter().enumerate() {
@@ -459,7 +477,7 @@ fn obligations_in(file: &str, tokens: &[Token]) -> Vec<Obligation> {
 
 // ---------- P5: структура хранит заимствование ----------
 
-fn struct_lifetimes(tokens: &[Token]) -> Vec<Hit> {
+fn struct_lifetimes<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         let is_type_item = token.is_ident("struct") || token.is_ident("enum");
@@ -482,7 +500,7 @@ fn struct_lifetimes(tokens: &[Token]) -> Vec<Hit> {
     hits
 }
 
-fn lifetime_parameter(generics: &[Token]) -> bool {
+fn lifetime_parameter<S: AsRef<str>>(generics: &[Token<S>]) -> bool {
     let mut depth = 0usize;
     let mut first = false;
     for t in generics {
@@ -502,7 +520,7 @@ fn lifetime_parameter(generics: &[Token]) -> bool {
 // ---------- P7: длинная цепочка адаптеров ----------
 
 /// Вызов метода `.name(` или `.name::<T>(` на позиции `at`: имя и индекс открывающей скобки.
-fn method_call_at(tokens: &[Token], at: usize) -> Option<(&str, usize)> {
+fn method_call_at<S: AsRef<str>>(tokens: &[Token<S>], at: usize) -> Option<(&str, usize)> {
     if !tokens.get(at)?.is_punct('.') {
         return None;
     }
@@ -518,7 +536,7 @@ fn method_call_at(tokens: &[Token], at: usize) -> Option<(&str, usize)> {
 }
 
 /// Счётчик адаптеров ведётся отдельно для каждого уровня вложенности скобок.
-fn long_chains(tokens: &[Token], limit: usize) -> Vec<Hit> {
+fn long_chains<S: AsRef<str>>(tokens: &[Token<S>], limit: usize) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     let mut counts: Vec<usize> = vec![0];
     let mut groups = Vec::new();
@@ -589,7 +607,7 @@ fn close_level(counts: &mut Vec<usize>, ends_chain: bool) {
 
 // ---------- P3: десериализация в обход проверяющего конструктора ----------
 
-fn serde_bypass(tokens: &[Token]) -> Vec<Hit> {
+fn serde_bypass<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<Hit> {
     let checked = try_from_targets(tokens);
     let mut fields = Vec::new();
     for (i, _) in tokens
@@ -631,7 +649,7 @@ fn serde_bypass(tokens: &[Token]) -> Vec<Hit> {
 }
 
 /// Inspect the visibility token at the start of each field, after attributes.
-fn public_fields(tokens: &[Token], mut at: usize) -> Vec<&Token> {
+fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<&Token<S>> {
     if tokens.get(at).is_some_and(|t| t.is_punct('<')) {
         at = matching_close(tokens, at) + 1;
     }
@@ -684,7 +702,7 @@ fn public_fields(tokens: &[Token], mut at: usize) -> Vec<&Token> {
 }
 
 /// Имена типов, для которых в файле есть `impl TryFrom<…> for Имя`.
-fn try_from_targets(tokens: &[Token]) -> Vec<&str> {
+fn try_from_targets<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<&str> {
     let mut targets: Vec<&str> = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         let has_generics = tokens.get(index + 1).is_some_and(|t| t.is_punct('<'));
@@ -707,9 +725,9 @@ fn try_from_targets(tokens: &[Token]) -> Vec<&str> {
 }
 
 /// Структуры с `derive(Deserialize)` без `#[serde(try_from = …)]`: имя и строка.
-fn derived_without_try_from(tokens: &[Token]) -> Vec<(&str, usize)> {
+fn derived_without_try_from<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<(&str, usize)> {
     let mut found: Vec<(&str, usize)> = Vec::new();
-    let mut attrs: Vec<&[Token]> = Vec::new();
+    let mut attrs: Vec<&[Token<S>]> = Vec::new();
     let mut at = 0;
     while let Some(token) = tokens.get(at) {
         let opens_attr = token.is_punct('#') && tokens.get(at + 1).is_some_and(|t| t.is_punct('['));
@@ -737,7 +755,7 @@ fn derived_without_try_from(tokens: &[Token]) -> Vec<(&str, usize)> {
     found
 }
 
-fn attr_mentions(attrs: &[&[Token]], attr_name: &str, word: &str) -> bool {
+fn attr_mentions<S: AsRef<str>>(attrs: &[&[Token<S>]], attr_name: &str, word: &str) -> bool {
     attrs.iter().any(|attr| {
         let is_named = attr.first().is_some_and(|t| t.is_ident(attr_name));
         (is_named || attr.first().is_some_and(|t| t.is_ident("cfg_attr")))
@@ -753,7 +771,7 @@ fn attr_mentions(attrs: &[&[Token]], attr_name: &str, word: &str) -> bool {
 
 // ---------- P6: ввод-вывод в чистом коде ----------
 
-fn pure_io(tokens: &[Token]) -> Vec<Hit> {
+fn pure_io<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         let Some(name) = token.ident() else {
@@ -772,7 +790,7 @@ fn pure_io(tokens: &[Token]) -> Vec<Hit> {
 }
 
 /// Эффекты, на которые указывает идентификатор `name` на позиции `at`.
-fn effects_at(tokens: &[Token], at: usize, name: &str) -> Vec<String> {
+fn effects_at<S: AsRef<str>>(tokens: &[Token<S>], at: usize, name: &str) -> Vec<String> {
     let next_ident = |offset: usize| tokens.get(at + offset).and_then(Token::ident);
     let followed_by_path = is_path_sep(tokens, at + 1);
     let after_separator = at >= 2 && is_path_sep(tokens, at - 2);
@@ -813,7 +831,7 @@ fn effects_at(tokens: &[Token], at: usize, name: &str) -> Vec<String> {
 }
 
 /// `at` — позиция после `std::`: либо имя модуля, либо группа `{fs, env}`.
-fn std_effects(tokens: &[Token], at: usize) -> Vec<String> {
+fn std_effects<S: AsRef<str>>(tokens: &[Token<S>], at: usize) -> Vec<String> {
     let Some(first) = tokens.get(at) else {
         return Vec::new();
     };
@@ -832,7 +850,7 @@ fn std_effects(tokens: &[Token], at: usize) -> Vec<String> {
         .collect()
 }
 
-fn group_members(tokens: &[Token], open: usize) -> Vec<usize> {
+fn group_members<S: AsRef<str>>(tokens: &[Token<S>], open: usize) -> Vec<usize> {
     let end = matching_close(tokens, open);
     let mut at = open + 1;
     let mut members = Vec::new();
@@ -851,7 +869,7 @@ fn group_members(tokens: &[Token], open: usize) -> Vec<usize> {
     members
 }
 
-fn member_effect(tokens: &[Token], at: usize, module: &str) -> bool {
+fn member_effect<S: AsRef<str>>(tokens: &[Token<S>], at: usize, module: &str) -> bool {
     let member = tokens.get(at);
     if member.is_some_and(|t| t.is_punct('{')) && at >= 2 && is_path_sep(tokens, at - 2) {
         return group_members(tokens, at)
