@@ -1,7 +1,7 @@
 //! Связь диагностик clippy и rustc с принципами из промпта.
 
 use super::json::{self, Json};
-use super::report::{CompileError, Finding, Principle, Warning};
+use super::report::{stable_id, CompileError, Finding, Principle, Severity, Warning};
 
 /// Lint, принцип и подсказка «что не так → что сделать».
 /// Пустая подсказка означает: взять текст самого clippy (там причина из `clippy.toml`).
@@ -27,7 +27,10 @@ const TABLE: &[(&str, Principle, &str)] = &[
 
 /// Аргументы для `cargo clippy -- …`: включают все lint из таблицы.
 pub fn clippy_flags() -> Vec<String> {
-    TABLE.iter().flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()]).collect()
+    TABLE
+        .iter()
+        .flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()])
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +49,8 @@ pub struct Diagnostic {
     pub file: String,
     pub line: usize,
     pub rendered: String,
+    pub col: usize,
+    pub context: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -57,31 +62,92 @@ pub enum Classified {
 
 /// Одна строка вывода `cargo --message-format=json`.
 /// `None` — строка не про код: сборочные события, итоги без места в коде, не-JSON.
-pub fn parse_cargo_line(line: &str) -> Option<Diagnostic> {
-    let event = json::parse(line).ok()?;
-    if event.get("reason")?.text()? != "compiler-message" {
-        return None;
+#[cfg(test)]
+fn parse_cargo_line(line: &str) -> Option<Diagnostic> {
+    match cargo_event(line).ok()? {
+        CargoEvent::Diagnostic(d) => Some(d),
+        _ => None,
     }
-    let message = event.get("message")?;
-    let level = match message.get("level")?.text()? {
+}
+
+pub enum CargoEvent {
+    Diagnostic(Diagnostic),
+    Finished(bool),
+    Other,
+}
+
+pub fn cargo_event(line: &str) -> Result<CargoEvent, String> {
+    let event = json::parse(line).map_err(|e| format!("invalid cargo JSON at byte {}", e.at))?;
+    match event
+        .get("reason")
+        .and_then(Json::text)
+        .ok_or("missing cargo reason")?
+    {
+        "build-finished" => match event.get("success") {
+            Some(Json::Bool(ok)) => Ok(CargoEvent::Finished(*ok)),
+            _ => Err("invalid build-finished event".into()),
+        },
+        "compiler-message" => diagnostic(event.get("message").ok_or("missing diagnostic")?),
+        _ => Ok(CargoEvent::Other),
+    }
+}
+
+fn diagnostic(message: &Json) -> Result<CargoEvent, String> {
+    let level = match message
+        .get("level")
+        .and_then(Json::text)
+        .ok_or("missing diagnostic level")?
+    {
         "error" => Level::Error,
         "warning" => Level::Warning,
-        _ => return None,
+        "note" | "failure-note" | "help" => return Ok(CargoEvent::Other),
+        other => return Err(format!("unknown diagnostic level: {other}")),
     };
-    let spans = message.get("spans")?.items();
-    let primary = spans.iter().find(|span| span.get("is_primary").is_some_and(Json::is_true))?;
+    let spans = message.get("spans").map(Json::items).unwrap_or(&[]);
+    let primary = spans
+        .iter()
+        .find(|span| span.get("is_primary").is_some_and(Json::is_true));
+    if primary.is_none() && level == Level::Warning {
+        return Ok(CargoEvent::Other);
+    }
     let text_of = |value: Option<&Json>| value.and_then(Json::text).unwrap_or("").to_string();
     let notes = message.get("children").map(Json::items).unwrap_or(&[]);
 
-    Some(Diagnostic {
+    Ok(CargoEvent::Diagnostic(Diagnostic {
         level,
-        code: message.get("code").and_then(|code| code.get("code")).and_then(Json::text).map(str::to_string),
+        code: message
+            .get("code")
+            .and_then(|code| code.get("code"))
+            .and_then(Json::text)
+            .map(str::to_string),
         message: text_of(message.get("message")),
-        notes: notes.iter().filter(|note| is_note(note)).map(|note| text_of(note.get("message"))).collect(),
-        file: text_of(primary.get("file_name")),
-        line: primary.get("line_start").and_then(Json::number).unwrap_or(0),
+        notes: notes
+            .iter()
+            .filter(|note| is_note(note))
+            .map(|note| text_of(note.get("message")))
+            .collect(),
+        file: primary
+            .and_then(|p| p.get("file_name"))
+            .and_then(Json::text)
+            .unwrap_or("<unknown>")
+            .into(),
+        col: primary
+            .and_then(|p| p.get("column_start"))
+            .and_then(Json::number)
+            .unwrap_or(0),
+        context: primary
+            .and_then(|p| p.get("text"))
+            .and_then(|t| t.items().first())
+            .and_then(|t| t.get("text"))
+            .and_then(Json::text)
+            .unwrap_or("")
+            .into(),
+        line: primary
+            .and_then(|p| p.get("line_start"))
+            .and_then(Json::number)
+            .unwrap_or(0),
         rendered: text_of(message.get("rendered")),
-    })
+    }))
 }
 
 fn is_note(child: &Json) -> bool {
@@ -102,11 +168,18 @@ pub fn classify(diagnostic: Diagnostic) -> Option<Classified> {
     let known = TABLE.iter().find(|(lint, _, _)| *lint == code);
     let classified = match (known, diagnostic.level) {
         (Some((_, principle, hint)), Level::Error | Level::Warning) => Classified::Finding(Finding {
+            stable_id: stable_id(short_name(&code), &diagnostic.file, &diagnostic.context),
+            col: diagnostic.col,
+            severity: Severity::Error,
             file: diagnostic.file,
             line: diagnostic.line,
             principle: *principle,
             rule: short_name(&code).to_string(),
-            hint: if hint.is_empty() { own_words(&diagnostic.message, &diagnostic.notes) } else { (*hint).to_string() },
+            hint: if hint.is_empty() {
+                own_words(&diagnostic.message, &diagnostic.notes)
+            } else {
+                (*hint).to_string()
+            },
         }),
         (None, Level::Error) if !is_lint_name(&code) => Classified::Error(CompileError {
             file: diagnostic.file,
@@ -127,7 +200,9 @@ pub fn classify(diagnostic: Diagnostic) -> Option<Classified> {
 
 /// Ошибки компилятора идут без кода или с кодом вида `E0308`; у lint вместо кода имя.
 fn is_lint_name(code: &str) -> bool {
-    let is_error_code = code.strip_prefix('E').is_some_and(|digits| digits.chars().all(|ch| ch.is_ascii_digit()));
+    let is_error_code = code
+        .strip_prefix('E')
+        .is_some_and(|digits| digits.chars().all(|ch| ch.is_ascii_digit()));
     !code.is_empty() && !is_error_code
 }
 
@@ -138,11 +213,78 @@ fn short_name(code: &str) -> &str {
 /// Текст clippy вместе с причиной, заданной в `clippy.toml`.
 /// Служебные примечания о том, где включён lint, причиной не считаются.
 fn own_words(message: &str, notes: &[String]) -> String {
-    let is_service = |note: &&String| note.starts_with("requested on the command line") || note.starts_with("`#[");
+    let is_service =
+        |note: &&String| note.starts_with("requested on the command line") || note.starts_with("`#[");
     match notes.iter().find(|note| !is_service(note)) {
         Some(reason) => format!("{message}: {reason}"),
         None => message.to_string(),
     }
+}
+
+pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Option<bool>, bool), String> {
+    let mut finished = None;
+    let mut explained = false;
+    for line in stdout.lines() {
+        match cargo_event(line)? {
+            CargoEvent::Other => {}
+            CargoEvent::Finished(ok) => {
+                if finished.replace(ok).is_some() {
+                    return Err("duplicate cargo build-finished".into());
+                }
+            }
+            CargoEvent::Diagnostic(d) => {
+                let denied = d.level == Level::Error;
+                match classify(d) {
+                    Some(Classified::Error(e)) => {
+                        explained = true;
+                        r.errors.push(e);
+                    }
+                    Some(Classified::Finding(f)) => {
+                        if denied {
+                            explained = true;
+                            r.warnings.push(Warning {
+                                file: f.file.clone(),
+                                line: f.line,
+                                rule: f.rule.clone(),
+                                message: f.hint.clone(),
+                                denied: true,
+                            });
+                        }
+                        r.findings.push(f);
+                    }
+                    Some(Classified::Warning(w)) => {
+                        explained |= w.denied;
+                        r.warnings.push(w);
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+    Ok((finished, explained))
+}
+
+pub fn record_build(
+    stdout: &[u8],
+    stderr_bytes: usize,
+    exit_ok: bool,
+    cause: &str,
+    r: &mut super::report::Report,
+) -> Result<(), String> {
+    let c = &mut r.coverage;
+    c.clippy_ran = true;
+    c.clippy_exit_ok = exit_ok;
+    c.raw_clippy_bytes = stdout.len() + stderr_bytes;
+    let stdout = std::str::from_utf8(stdout).map_err(|e| format!("cargo clippy: {e}"))?;
+    let (finished, explained) = build_result(stdout, r).map_err(|e| format!("{e}: {}", cause))?;
+    r.coverage.build_finished_ok = finished == Some(true);
+    if finished.is_none() || ((!exit_ok || finished == Some(false)) && !explained) {
+        return Err(format!(
+            "cargo clippy incomplete (build-finished={finished:?}): {}",
+            cause
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -157,17 +299,22 @@ mod tests {
 
     #[test]
     fn known_lint_becomes_a_finding_with_its_principle() {
-        let diagnostic = parse_cargo_line(&line("warning", r#"{"code":"clippy::unwrap_used"}"#, true)).unwrap();
+        let diagnostic =
+            parse_cargo_line(&line("warning", r#"{"code":"clippy::unwrap_used"}"#, true)).unwrap();
         let Some(Classified::Finding(finding)) = classify(diagnostic) else {
             panic!("ожидалось нарушение");
         };
         assert_eq!((finding.file.as_str(), finding.line), ("src/a.rs", 7));
-        assert_eq!((finding.principle, finding.rule.as_str()), (Principle::P2, "unwrap_used"));
+        assert_eq!(
+            (finding.principle, finding.rule.as_str()),
+            (Principle::P2, "unwrap_used")
+        );
     }
 
     #[test]
     fn configured_lint_reports_reason_from_clippy_toml() {
-        let diagnostic = parse_cargo_line(&line("warning", r#"{"code":"clippy::disallowed_types"}"#, true)).unwrap();
+        let diagnostic =
+            parse_cargo_line(&line("warning", r#"{"code":"clippy::disallowed_types"}"#, true)).unwrap();
         let Some(Classified::Finding(finding)) = classify(diagnostic) else {
             panic!("ожидалось нарушение");
         };
@@ -181,27 +328,76 @@ mod tests {
         let bare = parse_cargo_line(&line("error", "null", true)).unwrap();
         assert!(matches!(classify(bare), Some(Classified::Error(_))));
         let warning = parse_cargo_line(&line("warning", "null", true)).unwrap();
-        assert!(matches!(classify(warning), Some(Classified::Warning(Warning { denied: false, .. }))));
+        assert!(matches!(
+            classify(warning),
+            Some(Classified::Warning(Warning { denied: false, .. }))
+        ));
     }
 
     #[test]
     fn lint_raised_to_deny_blocks_but_is_not_a_compile_error() {
-        let denied = parse_cargo_line(&line("error", r#"{"code":"clippy::not_unsafe_ptr_arg_deref"}"#, true)).unwrap();
-        assert!(matches!(classify(denied), Some(Classified::Warning(Warning { denied: true, .. }))));
+        let denied = parse_cargo_line(&line(
+            "error",
+            r#"{"code":"clippy::not_unsafe_ptr_arg_deref"}"#,
+            true,
+        ))
+        .unwrap();
+        assert!(matches!(
+            classify(denied),
+            Some(Classified::Warning(Warning { denied: true, .. }))
+        ));
     }
 
     #[test]
     fn wildcard_over_foreign_non_exhaustive_enum_is_not_a_violation() {
-        let mut required = parse_cargo_line(&line("warning", r#"{"code":"clippy::wildcard_enum_match_arm"}"#, true)).unwrap();
-        required.message = "wildcard matches known variants and will also match future added variants".to_string();
+        let mut required = parse_cargo_line(&line(
+            "warning",
+            r#"{"code":"clippy::wildcard_enum_match_arm"}"#,
+            true,
+        ))
+        .unwrap();
+        required.message =
+            "wildcard matches known variants and will also match future added variants".to_string();
         assert_eq!(classify(required), None);
-        let hidden = parse_cargo_line(&line("warning", r#"{"code":"clippy::wildcard_enum_match_arm"}"#, true)).unwrap();
+        let hidden = parse_cargo_line(&line(
+            "warning",
+            r#"{"code":"clippy::wildcard_enum_match_arm"}"#,
+            true,
+        ))
+        .unwrap();
         assert!(matches!(classify(hidden), Some(Classified::Finding(_))));
     }
 
     #[test]
+    fn spanless_errors_and_incomplete_event_streams() {
+        use super::super::report::{verdict, Report, Verdict};
+        let error = line("error", "null", false);
+        let done = r#"{"reason":"build-finished","success":false}"#;
+        let mut r = Report::default();
+        record_build(format!("{error}\n{done}").as_bytes(), 0, false, "failure", &mut r).unwrap();
+        assert_eq!((&*r.errors[0].file, r.errors[0].line), ("<unknown>", 0));
+        assert_eq!(verdict(&r), Verdict::Violations);
+        for stream in [
+            error.as_str(),
+            "malformed",
+            done,
+            "",
+            r#"{"reason":"build-finished","success":0}"#,
+        ] {
+            assert!(record_build(stream.as_bytes(), 0, true, "cause", &mut Report::default()).is_err());
+        }
+        assert!(matches!(
+            cargo_event(r#"{"reason":"compiler-artifact"}"#),
+            Ok(CargoEvent::Other)
+        ));
+    }
+
+    #[test]
     fn lines_without_a_code_location_are_ignored() {
-        assert_eq!(parse_cargo_line(r#"{"reason":"build-finished","success":true}"#), None);
+        assert_eq!(
+            parse_cargo_line(r#"{"reason":"build-finished","success":true}"#),
+            None
+        );
         assert_eq!(parse_cargo_line(&line("warning", "null", false)), None);
         assert_eq!(parse_cargo_line("warning: not json"), None);
     }

@@ -63,15 +63,10 @@ pub fn check(path: &str, src: &str, options: &Options) -> Vec<Finding> {
     hits.sort();
     hits.dedup();
 
+    let lines: Vec<_> = src.lines().collect();
     hits.into_iter()
         .filter(|hit| !is_allowed(hit, &allows))
-        .map(|hit| Finding {
-            file: path.to_string(),
-            line: hit.line,
-            principle: hit.principle,
-            rule: hit.rule.to_string(),
-            hint: hit.hint,
-        })
+        .map(|hit| Finding::source(path, hit.line, hit.principle, hit.rule, hit.hint, &lines))
         .collect()
 }
 
@@ -475,7 +470,7 @@ mod tests {
     #[test]
     fn io_is_flagged_only_in_pure_paths() {
         let src = "use std::{collections::HashMap, fs, env};\nfn f() { let t = SystemTime::now(); println!(\"x\"); tokio::spawn(g); }";
-        let expected = vec![(1, "pure-io".to_string()), (2, "pure-io".to_string())];
+        let expected = [(1, "pure-io".to_string()), (2, "pure-io".to_string())];
         let lines: Vec<(usize, String)> = rules("src/domain/price.rs", src);
         assert_eq!(lines.iter().filter(|hit| hit.0 == 1).count(), 2);
         assert_eq!(lines.iter().filter(|hit| hit.0 == 2).count(), 3);
