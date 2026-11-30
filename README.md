@@ -1,4 +1,4 @@
-# fplint v0.2 · Autoregressive-Native Rust
+# fplint v0.5.0 · Autoregressive-Native Rust
 
 fplint gives a Rust coding agent a local repair signal after an edit and a project-wide verdict before handoff. The short [project prompt](AGENTS.md) keeps track of sealed signatures, ownership and open obligations. Clippy and the single-file rules supply the details at the point of failure.
 
@@ -15,11 +15,16 @@ fplint check                       # full check; bare fplint is equivalent
 fplint check --format json         # machine-readable report
 fplint check --telemetry run.jsonl
 fplint stats run.jsonl
+fplint seal                        # record public signatures
+fplint seal --check                # check for drift
+fplint seal --reopen NAME --reason "why the contract changed"
+fplint obligations --format json   # list unfinished bodies
 fplint verify                      # verification gate
+fplint verify --counterfactual --mutate --jobs 2 --base HEAD
 cargo test
 ```
 
-These are the v0.2 interfaces. On a v0.1 checkout, `fplint --help` lists the baseline commands. Exit 0 means the requested checks completed without blocking findings, 1 reports a code or policy failure, and 2 means analysis could not complete. A fast check covers the selected source. Use full checks and behavioral tests for handoff.
+Signature indexing and repair packets run automatically on supported compiler diagnostics. Exit 0 means the requested checks completed without blocking findings, 1 reports a code or policy failure, and 2 means analysis could not complete. A fast check covers the selected source. Use full checks and behavioral tests for handoff.
 
 ## Policy and diagnostics
 

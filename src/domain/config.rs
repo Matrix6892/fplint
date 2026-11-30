@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 pub const CLIPPY_TOML_TEMPLATE: &str = include_str!("../../clippy.toml");
 pub const CONFIG_TEMPLATE: &str = r#"profile = "autoregressive"
-exclude = ["eval/corpus", "eval/blind_corpus"]
+exclude = ["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]
 pure_dirs = ["domain", "core"]
 pure_crates = ["domain", "core"]
 forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom"]
@@ -69,7 +69,7 @@ impl Settings {
         ];
         Self {
             profile: Profile::Autoregressive,
-            exclude: names(&["eval/corpus", "eval/blind_corpus"]),
+            exclude: names(&["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]),
             pure: PureConfig {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),

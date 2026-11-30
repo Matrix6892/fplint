@@ -31,4 +31,5 @@ After each Rust edit run `fplint --no-clippy <file>`.
 For a justified lint exception use `#[expect(lint, reason = "…")]`.
 For a custom rule use `// fplint: allow(rule): concrete reason`.
 Before handoff run `fplint`, `fplint verify` and `cargo test`.
+Use `fplint seal --check` for signature drift and `fplint obligations` for open bodies.
 Report changed requirements, verification evidence and remaining uncertainty.
