@@ -9,3 +9,5 @@ pub mod lints;
 pub mod report;
 pub mod rules;
 pub mod repair;
+pub mod mutate;
+pub mod telemetry;
