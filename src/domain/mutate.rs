@@ -220,6 +220,165 @@ pub fn generate_mutants(file: &str, src: &str, changed_lines: &[usize]) -> Vec<M
     mutants.dedup_by(|a, b| a.id == b.id);
     mutants
 }
+/// Owns the complete expression span that a single selector may replace.
+pub(crate) struct SchemaEdit {
+    pub id: usize,
+    pub span: std::ops::Range<usize>,
+    replacement: String,
+    guard: bool,
+    module_depth: usize,
+}
+
+fn expression_start(s: &Syntax, mut at: usize, floor: usize) -> Option<usize> {
+    while at > floor {
+        let previous = at - 1;
+        match s.text(previous) {
+            "if" | "while" | "return" | "{" | ";" | "(" | "," => return Some(at),
+            "=" if matches!(s.text(previous.saturating_sub(1)), "=" | "<" | ">" | "!") => {}
+            "=" => return Some(at),
+            ")" | "]" => {
+                at = s.mate(previous)?;
+                continue;
+            }
+            "}" | "[" | "=>" => return None,
+            _ => {}
+        }
+        at = previous;
+    }
+    Some(floor)
+}
+
+fn atom_end(s: &Syntax, start: usize) -> Option<usize> {
+    let mut end = match s.text(start) {
+        "(" => s.mate(start)? + 1,
+        text if text.starts_with(|ch: char| ch.is_alphanumeric() || ch == '_') => start + 1,
+        _ => return None,
+    };
+    // Simple names, grouping, function calls, and receiver/field chains.
+    loop {
+        end = match s.text(end) {
+            "(" => s.mate(end)? + 1,
+            "." if s
+                .text(end + 1)
+                .starts_with(|ch: char| ch.is_alphanumeric() || ch == '_') =>
+            {
+                end + 2
+            }
+            "?" => end + 1,
+            _ => return Some(end),
+        };
+    }
+}
+
+fn binary_end(s: &Syntax, at: usize) -> Option<usize> {
+    let left = s.tokens.get(at)?;
+    if let Some(right) = s.tokens.get(at + 1).filter(|right| left.end == right.start) {
+        match (left.text.as_str(), right.text.as_str()) {
+            ("<" | ">" | "=" | "!", "=") | ("&", "&") | ("|", "|") => return Some(at + 2),
+            ("<", "<") | (">", ">") => return None,
+            _ => {}
+        }
+    }
+    matches!(left.text.as_str(), "<" | ">" | "+" | "-" | "*" | "/" | "%").then_some(at + 1)
+}
+
+fn expression_end(s: &Syntax, start: usize, limit: usize) -> Option<usize> {
+    let condition = start > 0 && matches!(s.text(start - 1), "if" | "while");
+    let mut end = atom_end(s, start)?;
+    while end <= limit {
+        match s.text(end) {
+            ";" | "," | ")" | "}" | "]" => return Some(end),
+            "{" => return condition.then_some(end),
+            _ => end = atom_end(s, binary_end(s, end)?)?,
+        }
+    }
+    None
+}
+
+fn schema_edit(src: &str, s: &Syntax, mutant: &Mutant, id: usize) -> Option<SchemaEdit> {
+    let at = s
+        .tokens
+        .binary_search_by_key(&mutant.byte_start, |t| t.start)
+        .ok()?;
+    let function = s.functions.iter().rev().find(|f| f.body.contains(&at))?;
+    let start = expression_start(s, at, function.body.start)?;
+    let end = expression_end(s, start, function.body.end)?;
+    let first = s.tokens.get(start)?;
+    let last = s.tokens.get(end.checked_sub(1)?)?;
+    if first.line != last.line || last.end < mutant.byte_end {
+        return None;
+    }
+    let span = first.start..last.end;
+    let original = src.get(span.clone())?;
+    if original.contains(['\n', '\r']) {
+        return None;
+    }
+    // Avoid duplicating macros and changing the meaning of match patterns or closures.
+    if (start..end).any(|i| s.text(i) == "!" && matches!(s.text(i + 1), "(" | "[" | "{")) {
+        return None;
+    }
+    if src.get(mutant.byte_start..mutant.byte_end)? != mutant.original {
+        return None;
+    }
+    let mut replacement = original.to_owned();
+    replacement.replace_range(
+        mutant.byte_start - span.start..mutant.byte_end - span.start,
+        &mutant.replacement,
+    );
+    let guard = span == (mutant.byte_start..mutant.byte_end) && mutant.replacement.starts_with("!(");
+    let module_depth = s
+        .modules
+        .iter()
+        .filter(|(_, scope)| scope.contains(&start))
+        .count();
+    Some(SchemaEdit {
+        id,
+        span,
+        replacement,
+        guard,
+        module_depth,
+    })
+}
+
+/// Every input mutant gets a selector or remains available for individual compilation.
+pub(crate) fn schema_edits<'a>(
+    src: &str,
+    mutants: impl IntoIterator<Item = (usize, &'a Mutant)>,
+) -> Vec<SchemaEdit> {
+    let syntax = Syntax::new(src);
+    mutants
+        .into_iter()
+        .filter_map(|(id, mutant)| schema_edit(src, &syntax, mutant, id))
+        .collect()
+}
+
+/// The caller owns a batch of disjoint spans from this source snapshot.
+pub(crate) fn instrument(src: &str, mut edits: Vec<SchemaEdit>) -> String {
+    let mut result = src.to_owned();
+    let mut helper = "__fplint_active_mutant".to_owned();
+    while src.contains(&helper) {
+        helper.push('_');
+    }
+    edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.span.start));
+    for edit in edits {
+        let original = &src[edit.span.clone()];
+        let selector = format!("{}{helper}({})", "super::".repeat(edit.module_depth), edit.id);
+        let expression = if edit.guard {
+            format!("({original}) ^ {selector}")
+        } else {
+            format!("if {selector} {{ {} }} else {{ {original} }}", edit.replacement)
+        };
+        result.replace_range(edit.span, &expression);
+    }
+    result.push_str(&format!(
+        "\n#[allow(dead_code)] #[inline] fn {helper}(id: usize) -> bool {{\n\
+        static ACTIVE: ::std::sync::OnceLock<usize> = ::std::sync::OnceLock::new();\n\
+        *ACTIVE.get_or_init(|| ::std::env::var(\"FPLINT_MUTANT\").ok()\n\
+        .and_then(|value| value.parse().ok()).unwrap_or(0)) == id\n}}\n"
+    ));
+    result
+}
+
 /// Survival rate is the percentage of killed or surviving mutants that survived.
 /// Compilation errors and timeouts are reported separately.
 pub fn summarize_mutations(results: Vec<(Mutant, MutationOutcome)>) -> MutationReport {

@@ -1,11 +1,20 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
+    process::{Command, Output, Stdio},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
+    time::Instant,
 };
 
 struct Repo(PathBuf);
+#[expect(
+    clippy::disallowed_types,
+    reason = "each scenario owns the verifier budget from launch through exit; the contention scenario starts its two verifiers under one guard"
+)]
+static VERIFY: Mutex<()> = Mutex::new(());
 impl Drop for Repo {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
@@ -54,19 +63,26 @@ impl Repo {
             .success());
     }
     fn verify(&self, code: i32) -> String {
-        let o = Command::new(env!("CARGO_BIN_EXE_fplint"))
-            .args(["verify", "--counterfactual", "--base", "HEAD~1", "--jobs", "2"])
-            .current_dir(&self.0)
-            .output()
-            .unwrap();
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&o.stdout),
-            String::from_utf8_lossy(&o.stderr)
-        );
-        assert_eq!(o.status.code(), Some(code), "{text}");
-        text
+        let _guard = VERIFY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        checked_output(self.command("--counterfactual").output().unwrap(), code)
     }
+    fn command(&self, mode: &str) -> Command {
+        let mut command = Command::new("timeout");
+        command
+            .args(["-k", "3s", "20s", env!("CARGO_BIN_EXE_fplint")])
+            .args(["verify", mode, "--base", "HEAD~1", "--jobs", "2"])
+            .current_dir(&self.0);
+        command
+    }
+}
+fn checked_output(output: Output, code: i32) -> String {
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(code), "{text}");
+    text
 }
 const BASE: &str = "pub fn discount(n:u32)->bool { n > 10 }";
 fn fixed(n: u32) -> String {
@@ -152,4 +168,143 @@ fn full_suite_failure_blocks_even_when_the_changed_test_kills_the_mutant() {
     let legacy = "#[test] fn legacy() { assert!(!discount(10)); }";
     let repo = Repo::new(&format!("{BASE} {legacy}"), &format!("{} {legacy}", fixed(10)));
     assert!(repo.verify(2).contains("baseline cargo test"));
+}
+
+fn boundary_fixture(count: usize, covered: usize) -> Repo {
+    use std::fmt::Write;
+    let mut candidate = String::new();
+    for n in 0..count {
+        writeln!(candidate, "pub fn bound_{n}(x: u32) -> bool {{ x >= 10 }}").unwrap();
+    }
+    let original = candidate.replace(">=", ">");
+    let mut tests = String::from("#[test] fn boundary() {\n");
+    for n in 0..covered {
+        writeln!(tests, "assert!(bound_{n}(10));").unwrap();
+    }
+    tests.push_str("}\n");
+    Repo::new(&(original + &tests), &(candidate + &tests))
+}
+
+#[test]
+fn schema_performance_and_unchanged_workspace() {
+    let _guard = VERIFY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for (count, limit) in [(8, 2.0), (24, 2.5)] {
+        let repo = boundary_fixture(count, count);
+        let before = snapshot(&repo.0);
+        let started = Instant::now();
+        let text = checked_output(repo.command("--mutate").output().unwrap(), 0);
+        let seconds = started.elapsed().as_secs_f64();
+        eprintln!("{count} mutants in {seconds:.3}s");
+        assert!(text.contains(&format!("{count} killed, 0 survived")), "{text}");
+        assert!(
+            text.contains(&format!(
+                "{count} schema executions in 1 batches, 0 individual compilations"
+            )),
+            "{text}"
+        );
+        assert_eq!(before, snapshot(&repo.0));
+        assert!(
+            seconds <= limit,
+            "{count} mutants took {seconds:.3}s, limit {limit}s"
+        );
+    }
+}
+
+#[test]
+fn concurrent_verifiers_ignore_callers_package_cache_lock() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::fs::symlink;
+    let _guard = VERIFY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let caller = Repo::new("", "// caller home");
+    let real_home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let rustup_home = std::env::var_os("RUSTUP_HOME").map_or_else(|| real_home.join(".rustup"), PathBuf::from);
+    symlink(real_home.join(".local"), caller.0.join(".local")).unwrap();
+    let cargo_home = caller.0.join(".cargo");
+    fs::create_dir(&cargo_home).unwrap();
+    let mut lock = Command::new("flock")
+        .arg(cargo_home.join(".package-cache"))
+        .args(["sh", "-c", "echo ready; cat"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(lock.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready.trim(), "ready");
+    let repo = boundary_fixture(8, 7);
+    let before = snapshot(&repo.0);
+    let start = || {
+        repo.command("--mutate")
+            .env("HOME", &caller.0)
+            .env("RUSTUP_HOME", &rustup_home)
+            .env_remove("CARGO_HOME")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let first = start();
+    let second = start();
+    let outputs = [
+        first.wait_with_output().unwrap(),
+        second.wait_with_output().unwrap(),
+    ];
+    drop(lock.stdin.take());
+    assert!(lock.wait().unwrap().success());
+    for output in outputs {
+        let text = checked_output(output, 1);
+        assert!(
+            text.contains("7 killed, 1 survived") && text.contains("0 uncompilable, 0 timed out"),
+            "{text}"
+        );
+        assert!(!text.contains("Blocking waiting"), "{text}");
+    }
+    assert_eq!(before, snapshot(&repo.0));
+}
+
+#[test]
+fn failed_schema_compilation_rechecks_every_member_individually() {
+    let _guard = VERIFY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let tests = r#"
+pub struct Number(bool);
+impl Number {
+    fn checked_add(&self, _n: u32) -> bool { self.0 }
+}
+#[test] fn boundary() {
+    assert!(gate(Number(true)));
+    assert!(!gate(Number(false)));
+    assert!(not_set());
+}
+"#;
+    let repo = Repo::new(
+        &format!("pub fn gate(x: Number) -> bool {{ x.checked_add(0) }}\npub fn not_set() -> bool {{ !true }}\n{tests}"),
+        &format!("pub fn gate(x: Number) -> bool {{ x.checked_add(1) && true }}\npub fn not_set() -> bool {{ !false }}\n{tests}"),
+    );
+    let text = checked_output(repo.command("--mutate").output().unwrap(), 2);
+    assert!(
+        text.contains("3 killed, 0 survived") && text.contains("1 uncompilable, 0 timed out"),
+        "{text}"
+    );
+    assert!(
+        text.contains("2 schema executions in 2 batches, 2 individual compilations"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_doctest_can_be_the_only_test_that_kills_a_mutant() {
+    let _guard = VERIFY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let doc = "/// ```\n/// assert!(sales::discount(10));\n/// ```\n";
+    let repo = Repo::new(
+        &format!("{doc}{BASE}"),
+        &format!("{doc}pub fn discount(n:u32)->bool {{ n >= 10 }}"),
+    );
+    let text = checked_output(repo.command("--mutate").output().unwrap(), 0);
+    assert!(text.contains("1 killed, 0 survived"), "{text}");
+    assert!(
+        text.contains("0 schema executions in 0 batches, 1 individual compilations"),
+        "{text}"
+    );
 }
