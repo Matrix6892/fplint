@@ -2,7 +2,8 @@
 name = "fplint"
 version = "0.6.0"
 edition = "2021"
-description = "Компактный анализатор для агентов: clippy + собственные правила, одна строка на нарушение"
+description = "Zero-dependency Rust verifier for token-by-token AI coding agents"
+license-file = "LICENSE"
 
 # Зависимостей нет намеренно: сборка занимает секунды и работает без сети.
 [dependencies]

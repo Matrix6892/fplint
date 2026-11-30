@@ -1,6 +1,10 @@
-# fplint v0.5.0 · Autoregressive-Native Rust
+# Fplint (`0.6.0`) · Autoregressive-Native Rust
 
-fplint gives a Rust coding agent a local repair signal after an edit and a project-wide verdict before handoff. The short [project prompt](AGENTS.md) keeps track of sealed signatures, ownership and open obligations. Clippy and the single-file rules supply the details at the point of failure.
+> Programming languages were built for human minds. AI thinks token by token. Fplint squeezes the maximum out of that difference for Rust. Part of the [**Quiet Latch**](https://github.com/Matrix6892/quiet-latch) suite.
+
+Fplint gives a Rust coding agent a compact repair signal (~160-token budget) after every edit, seals public signatures against silent API drift, and verifies tests with counterfactual mutations. Zero runtime dependencies (`[dependencies]` is empty) — builds in seconds and runs completely offline.
+
+> **Independent Benchmarks & Feedback Welcomed:** Fplint is designed to deliver lower context usage, fewer agent mistakes, and higher Rust code quality. Independent benchmarks, third-party checks, and candid feedback are warmly welcomed.
 
 ## Run in a Cargo project
 
@@ -24,21 +28,21 @@ fplint verify --counterfactual --mutate --jobs 2 --base HEAD
 cargo test
 ```
 
-Signature indexing and repair packets run automatically on supported compiler diagnostics. Exit 0 means the requested checks completed without blocking findings, 1 reports a code or policy failure, and 2 means analysis could not complete. A fast check covers the selected source. Use full checks and behavioral tests for handoff.
+Signature indexing and repair packets run automatically on supported compiler diagnostics. Exit `0` means the requested checks completed without blocking findings, `1` reports a code or policy failure, and `2` means analysis could not complete (never faked as green).
 
-## Policy and diagnostics
+## Seven Principles (`P1–P7`)
 
 | Decision | Evidence in a repair |
 | --- | --- |
 | P1 · Contract | A location and obligation for each unfinished body. |
-| P2 · Failure | A typed error path; Clippy checks unwrap, panic and discarded results. |
-| P3 · States | Exhaustive enum handling, validated construction and checked deserialization. |
-| P4 · Bounds | A conversion with an explicit range guarantee. |
-| P5 · Ownership | The owner of shared state and the lifetime of a view. Borrow-conflict repairs should identify the value needed after the mutation. |
-| P6 · Effects | Effectful calls at adapter boundaries; pure decisions receive data, time and config. |
+| P2 · Failure | A typed error path; Clippy checks `unwrap`, panic, and discarded results. |
+| P3 · States | Exhaustive enum handling, validated construction, and checked deserialization. |
+| P4 · Bounds | A conversion with an explicit range guarantee (`From` / `TryFrom`). |
+| P5 · Ownership | The owner of shared state and exact borrow-conflict coordinates instead of blind `.clone()`. |
+| P6 · Effects | Effectful calls at adapter boundaries; pure decisions receive data, time, and config. |
 | P7 · Stages | A local boundary for a long chain or body when it improves verification. |
 
-[fplint.toml](fplint.toml) selects the autoregressive profile, `domain` and `core` purity directories, opt-in pure crates, a four-adapter limit and a 160-token packet budget. The `[rules]` table marks blocking rules with `error` and advisory rules with `advice`. [clippy.toml](clippy.toml) gives actionable reasons for seven disallowed types and methods. Use a scoped `#[expect(lint, reason = "…")]` or a reasoned comment for a custom rule. Syntax-based checks have single-file visibility; calls through dependencies can hide effects.
+[fplint.toml](fplint.toml) selects the autoregressive profile, `domain` and `core` purity directories, opt-in pure crates, a four-adapter limit, and a 160-token packet budget. [clippy.toml](clippy.toml) gives actionable reasons for disallowed types and methods. Shell adapters and setup instructions are available for [Codex, T3 Code, and Claude Code](hooks/codex-hook.md) and [Cursor](hooks/cursor-rules.md).
 
 ## Measure a change
 
@@ -48,6 +52,8 @@ cargo build --release --locked
 python3 eval/run_bench.py --bin-a /path/to/fplint-v0.1 --bin-b target/release/fplint
 ```
 
-The command prints a Markdown comparison and writes `eval/results.json` with per-case evidence. A baseline-only run accepts `--bin /path/to/fplint-v0.1`. The [ground truth](eval/manifest.json) covers failure exits, labeled rules, compiler cascades, borrow conflicts and test integrity. The runner also measures fast CLI latency over 20 samples. The [recorded v0.1 run](eval/baseline-v0.1.json) includes the compiler and binary identities.
+See [eval/manifest.json](eval/manifest.json), [docs/METRICS.md](docs/METRICS.md), and [docs/MANIFESTO.md](docs/MANIFESTO.md) for the evaluation protocol, denominators, and invariants.
 
-The [validation protocol](docs/METRICS.md) defines the denominators, the held-out 60-task study, and the threshold for keeping a rule. The [manifesto](docs/MANIFESTO.md) defines Backtrack Depth, the verification questions and the six invariants. Shell adapters and setup instructions are available for [Codex, T3 Code and Claude Code](hooks/codex-hook.md) and [Cursor](hooks/cursor-rules.md).
+## License
+
+Source-available under the [**Quiet Latch Source-Available Non-Commercial License (No Code Reuse)**](LICENSE). Free to read, compile, and run locally for non-commercial use; no code reuse or redistribution; commercial use requires a paid commercial license.
