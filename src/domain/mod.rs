@@ -8,3 +8,4 @@ pub mod lexer;
 pub mod lints;
 pub mod report;
 pub mod rules;
+pub mod repair;

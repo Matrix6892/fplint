@@ -6,6 +6,8 @@ use super::report::{CompileError, Finding, Principle, Warning};
 /// Lint, принцип и подсказка «что не так → что сделать».
 /// Пустая подсказка означает: взять текст самого clippy (там причина из `clippy.toml`).
 const TABLE: &[(&str, Principle, &str)] = &[
+    ("clippy::allow_attributes", Principle::Exception, "используй #[expect(..., reason = \"…\")], чтобы заметить устаревшее исключение"),
+    ("clippy::indexing_slicing", Principle::P4, "индекс может выйти за границу → используй .get(i)"),
     ("clippy::todo", Principle::P1, "тело не написано → допиши его"),
     ("clippy::unimplemented", Principle::P1, "тело не написано → допиши его"),
     ("clippy::unwrap_used", Principle::P2, "путь ошибки не спроектирован → вариант ошибки и `?`"),
@@ -27,7 +29,10 @@ const TABLE: &[(&str, Principle, &str)] = &[
 
 /// Аргументы для `cargo clippy -- …`: включают все lint из таблицы.
 pub fn clippy_flags() -> Vec<String> {
-    TABLE.iter().flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()]).collect()
+    TABLE
+        .iter()
+        .flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()])
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +43,31 @@ pub enum Level {
 
 /// Диагностика компилятора с основным местом в коде.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub file: String,
+    pub line_start: usize,
+    pub column_start: usize,
+    pub line_end: usize,
+    pub column_end: usize,
+    pub label: Option<String>,
+    pub text: Vec<String>,
+    pub is_primary: bool,
+    pub suggested_replacement: Option<String>,
+    pub suggestion_applicability: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Child {
+    pub level: String,
+    pub message: String,
+    pub spans: Vec<Span>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub package_id: Option<String>,
+    pub spans: Vec<Span>,
+    pub children: Vec<Child>,
     pub level: Level,
     pub code: Option<String>,
     pub message: String,
@@ -68,24 +97,79 @@ pub fn parse_cargo_line(line: &str) -> Option<Diagnostic> {
         "warning" => Level::Warning,
         _ => return None,
     };
-    let spans = message.get("spans")?.items();
-    let primary = spans.iter().find(|span| span.get("is_primary").is_some_and(Json::is_true))?;
+    let spans = read_spans(message);
+    let primary = spans.iter().find(|span| span.is_primary);
+    if level == Level::Warning && primary.is_none() {
+        return None;
+    }
+    let location = primary.or_else(|| spans.first());
+    let file = location
+        .map(|s| s.file.clone())
+        .unwrap_or_else(|| "<rustc>".into());
+    let line = location.map_or(0, |s| s.line_start);
+    let children: Vec<_> = items(message, "children")
+        .iter()
+        .map(|child| Child {
+            level: string(child, "level").unwrap_or_default(),
+            message: string(child, "message").unwrap_or_default(),
+            spans: read_spans(child),
+        })
+        .collect();
+    let notes = children
+        .iter()
+        .filter(|n| n.level == "note")
+        .map(|n| n.message.clone())
+        .collect();
     let text_of = |value: Option<&Json>| value.and_then(Json::text).unwrap_or("").to_string();
-    let notes = message.get("children").map(Json::items).unwrap_or(&[]);
 
     Some(Diagnostic {
+        package_id: string(&event, "package_id"),
+        spans,
+        children,
+        notes,
+        file,
+        line,
         level,
-        code: message.get("code").and_then(|code| code.get("code")).and_then(Json::text).map(str::to_string),
+        code: message
+            .get("code")
+            .and_then(|code| code.get("code"))
+            .and_then(Json::text)
+            .map(str::to_string),
         message: text_of(message.get("message")),
-        notes: notes.iter().filter(|note| is_note(note)).map(|note| text_of(note.get("message"))).collect(),
-        file: text_of(primary.get("file_name")),
-        line: primary.get("line_start").and_then(Json::number).unwrap_or(0),
         rendered: text_of(message.get("rendered")),
     })
 }
 
-fn is_note(child: &Json) -> bool {
-    child.get("level").and_then(Json::text) == Some("note")
+fn items<'a>(obj: &'a Json, key: &str) -> &'a [Json] {
+    obj.get(key).map(Json::items).unwrap_or(&[])
+}
+
+fn string(obj: &Json, key: &str) -> Option<String> {
+    obj.get(key)?.text().map(str::to_owned)
+}
+
+fn read_spans(obj: &Json) -> Vec<Span> {
+    items(obj, "spans")
+        .iter()
+        .map(|s| {
+            let number = |key| s.get(key).and_then(Json::number).unwrap_or(0);
+            Span {
+                file: string(s, "file_name").unwrap_or_default(),
+                line_start: number("line_start"),
+                column_start: number("column_start"),
+                line_end: number("line_end"),
+                column_end: number("column_end"),
+                label: string(s, "label"),
+                text: items(s, "text")
+                    .iter()
+                    .filter_map(|row| string(row, "text"))
+                    .collect(),
+                is_primary: s.get("is_primary").is_some_and(Json::is_true),
+                suggested_replacement: string(s, "suggested_replacement"),
+                suggestion_applicability: string(s, "suggestion_applicability"),
+            }
+        })
+        .collect()
 }
 
 /// Для `#[non_exhaustive]` перечисления из другого крейта ветвь `_` обязательна:
@@ -96,23 +180,35 @@ const REQUIRED_WILDCARD: &str = "wildcard matches known variants";
 /// `None` — диагностика по замыслу не является нарушением.
 pub fn classify(diagnostic: Diagnostic) -> Option<Classified> {
     let code = diagnostic.code.clone().unwrap_or_default();
-    if code == "clippy::wildcard_enum_match_arm" && diagnostic.message.starts_with(REQUIRED_WILDCARD) {
+    if code == "clippy::wildcard_enum_match_arm"
+        && diagnostic.message.starts_with(REQUIRED_WILDCARD)
+    {
         return None;
     }
     let known = TABLE.iter().find(|(lint, _, _)| *lint == code);
     let classified = match (known, diagnostic.level) {
-        (Some((_, principle, hint)), Level::Error | Level::Warning) => Classified::Finding(Finding {
-            file: diagnostic.file,
-            line: diagnostic.line,
-            principle: *principle,
-            rule: short_name(&code).to_string(),
-            hint: if hint.is_empty() { own_words(&diagnostic.message, &diagnostic.notes) } else { (*hint).to_string() },
-        }),
+        (Some((_, principle, hint)), Level::Error | Level::Warning) => {
+            Classified::Finding(Finding {
+                file: diagnostic.file,
+                line: diagnostic.line,
+                principle: *principle,
+                rule: short_name(&code).to_string(),
+                hint: if hint.is_empty() {
+                    own_words(&diagnostic.message, &diagnostic.notes)
+                } else {
+                    (*hint).to_string()
+                },
+            })
+        }
         (None, Level::Error) if !is_lint_name(&code) => Classified::Error(CompileError {
             file: diagnostic.file,
             line: diagnostic.line,
+            rendered: if diagnostic.rendered.is_empty() {
+                diagnostic.message.clone()
+            } else {
+                diagnostic.rendered
+            },
             message: diagnostic.message,
-            rendered: diagnostic.rendered,
         }),
         (None, level @ (Level::Error | Level::Warning)) => Classified::Warning(Warning {
             file: diagnostic.file,
@@ -127,7 +223,9 @@ pub fn classify(diagnostic: Diagnostic) -> Option<Classified> {
 
 /// Ошибки компилятора идут без кода или с кодом вида `E0308`; у lint вместо кода имя.
 fn is_lint_name(code: &str) -> bool {
-    let is_error_code = code.strip_prefix('E').is_some_and(|digits| digits.chars().all(|ch| ch.is_ascii_digit()));
+    let is_error_code = code
+        .strip_prefix('E')
+        .is_some_and(|digits| digits.chars().all(|ch| ch.is_ascii_digit()));
     !code.is_empty() && !is_error_code
 }
 
@@ -138,7 +236,9 @@ fn short_name(code: &str) -> &str {
 /// Текст clippy вместе с причиной, заданной в `clippy.toml`.
 /// Служебные примечания о том, где включён lint, причиной не считаются.
 fn own_words(message: &str, notes: &[String]) -> String {
-    let is_service = |note: &&String| note.starts_with("requested on the command line") || note.starts_with("`#[");
+    let is_service = |note: &&String| {
+        note.starts_with("requested on the command line") || note.starts_with("`#[")
+    };
     match notes.iter().find(|note| !is_service(note)) {
         Some(reason) => format!("{message}: {reason}"),
         None => message.to_string(),
@@ -204,5 +304,30 @@ mod tests {
         assert_eq!(parse_cargo_line(r#"{"reason":"build-finished","success":true}"#), None);
         assert_eq!(parse_cargo_line(&line("warning", "null", false)), None);
         assert_eq!(parse_cargo_line("warning: not json"), None);
+    }
+    #[test]
+    fn errors_without_primary_span_reach_the_report() {
+        for spans in ["[]", r#"[{"file_name":"build.rs","line_start":2}]"#] {
+            let event = format!(
+                r#"{{"reason":"compiler-message","message":{{"message":"link failed","level":"error","spans":{spans}}}}}"#
+            );
+            let error = parse_cargo_line(&event).and_then(classify);
+            assert!(
+                matches!(error,Some(Classified::Error(CompileError{ref rendered,..})) if rendered=="link failed")
+            );
+        }
+    }
+
+    #[test]
+    fn bounds_and_exception_flags_map_to_requested_principles() {
+        for (name, principle) in [
+            ("clippy::allow_attributes", Principle::Exception),
+            ("clippy::indexing_slicing", Principle::P4),
+        ] {
+            assert!(clippy_flags().iter().any(|s| s == name));
+            let code = format!(r#"{{"code":"{name}"}}"#);
+            let f = parse_cargo_line(&line("warning", &code, true)).and_then(classify);
+            assert!(matches!(f,Some(Classified::Finding(f)) if f.principle==principle));
+        }
     }
 }

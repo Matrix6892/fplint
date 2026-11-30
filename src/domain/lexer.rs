@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tok {
     Ident(String),
-    Lifetime,
+    Lifetime(String),
     Punct(char),
     Literal,
 }
@@ -13,6 +13,31 @@ pub enum Tok {
 pub struct Token {
     pub tok: Tok,
     pub line: usize,
+    pub col: usize,
+    pub start: usize,
+    pub end: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comment {
+    pub line: usize,
+    pub col: usize,
+    pub text: String,
+    pub is_doc: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LexError {
+    pub line: usize,
+    pub col: usize,
+    pub message: String,
+}
+
+#[derive(Debug, Default)]
+pub struct LexOutput {
+    pub tokens: Vec<Token>,
+    pub comments: Vec<Comment>,
+    pub errors: Vec<LexError>,
 }
 
 impl Token {
@@ -41,171 +66,258 @@ impl Token {
     }
 
     pub fn is_lifetime(&self) -> bool {
-        self.tok == Tok::Lifetime
+        matches!(self.tok, Tok::Lifetime(_))
     }
 }
 
 pub fn lex(src: &str) -> Vec<Token> {
-    let chars: Vec<char> = src.chars().collect();
-    let mut tokens: Vec<Token> = Vec::new();
-    let mut at = 0;
-    let mut line = 1;
-    while at < chars.len() {
-        let (tok, end) = next_token(&chars, at);
-        if let Some(tok) = tok {
-            tokens.push(Token { tok, line });
+    lex_full(src).tokens
+}
+
+/// Columns count Unicode scalar values. Offsets index the original UTF-8 bytes.
+pub fn lex_full(src: &str) -> LexOutput {
+    let mut output = LexOutput::default();
+    let mut rest = src;
+    let (mut line, mut col) = (1, 1);
+    while let Some(ch) = rest.chars().next() {
+        let (kind, len) = scan(rest, ch);
+        let (piece, next) = rest.split_at(len);
+        let start = src.len() - rest.len();
+        match kind {
+            Piece::Token(tok) => output.tokens.push(Token {
+                tok,
+                line,
+                col,
+                start,
+                end: start + len,
+            }),
+            Piece::Comment => output.comments.push(Comment {
+                line,
+                col,
+                text: piece.to_owned(),
+                is_doc: doc_comment(piece),
+            }),
+            Piece::Error(message) => output.errors.push(LexError {
+                line,
+                col,
+                message: message.into(),
+            }),
+            Piece::Space => {}
         }
-        line += chars.iter().take(end).skip(at).filter(|ch| **ch == '\n').count();
-        at = end;
-    }
-    tokens
-}
-
-/// Возвращает токен (или `None` для пробелов и комментариев) и позицию после него.
-/// Позиция всегда больше `at`, поэтому цикл в `lex` завершается.
-fn next_token(chars: &[char], at: usize) -> (Option<Tok>, usize) {
-    let Some(ch) = chars.get(at).copied() else {
-        return (None, at + 1);
-    };
-    let next = chars.get(at + 1).copied();
-    if ch.is_whitespace() {
-        (None, at + 1)
-    } else if ch == '/' && next == Some('/') {
-        (None, line_end(chars, at))
-    } else if ch == '/' && next == Some('*') {
-        (None, block_comment_end(chars, at + 2))
-    } else if ch == '"' {
-        (Some(Tok::Literal), string_end(chars, at + 1))
-    } else if ch == '\'' {
-        quote(chars, at)
-    } else if ch.is_ascii_digit() {
-        (Some(Tok::Literal), number_end(chars, at))
-    } else if is_ident_char(ch) {
-        word(chars, at)
-    } else {
-        (Some(Tok::Punct(ch)), at + 1)
-    }
-}
-
-fn is_ident_char(ch: char) -> bool {
-    ch.is_alphanumeric() || ch == '_'
-}
-
-fn ident_end(chars: &[char], from: usize) -> usize {
-    from + chars.iter().skip(from).take_while(|ch| is_ident_char(**ch)).count()
-}
-
-fn line_end(chars: &[char], from: usize) -> usize {
-    from + chars.iter().skip(from).take_while(|ch| **ch != '\n').count()
-}
-
-/// `from` — позиция после открывающего `/*`. Комментарии в Rust вложенные.
-fn block_comment_end(chars: &[char], from: usize) -> usize {
-    let mut depth = 1;
-    let mut at = from;
-    while at < chars.len() {
-        let pair = (chars.get(at).copied(), chars.get(at + 1).copied());
-        if pair == (Some('/'), Some('*')) {
-            depth += 1;
-            at += 2;
-        } else if pair == (Some('*'), Some('/')) {
-            depth -= 1;
-            at += 2;
-            if depth == 0 {
-                return at;
+        for scalar in piece.chars() {
+            if scalar == '\n' {
+                line += 1;
+                col = 1;
+            } else {
+                col += 1;
             }
-        } else {
-            at += 1;
         }
+        rest = next;
     }
-    chars.len()
+    output
 }
 
-/// `from` — позиция после открывающей кавычки.
-fn string_end(chars: &[char], from: usize) -> usize {
-    let mut at = from;
-    while let Some(ch) = chars.get(at).copied() {
+enum Piece {
+    Token(Tok),
+    Comment,
+    Space,
+    Error(&'static str),
+}
+
+fn doc_comment(s: &str) -> bool {
+    s.starts_with("//!")
+        || s.starts_with("/*!")
+        || (s.starts_with("///") && !s.starts_with("////"))
+        || (s.starts_with("/**") && !s.starts_with("/***") && s != "/**/")
+}
+
+fn word_len(s: &str) -> usize {
+    s.find(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+        .unwrap_or(s.len())
+}
+
+fn delimited(end: Option<usize>, len: usize, kind: Piece, problem: &'static str) -> (Piece, usize) {
+    match end {
+        Some(end) => (kind, end),
+        None => (Piece::Error(problem), len),
+    }
+}
+
+fn scan(s: &str, ch: char) -> (Piece, usize) {
+    if ch.is_whitespace() {
+        return (Piece::Space, ch.len_utf8());
+    }
+    if s.starts_with("//") {
+        return (Piece::Comment, s.find('\n').unwrap_or(s.len()));
+    }
+    if let Some(body) = s.strip_prefix("/*") {
+        return delimited(
+            block_end(body),
+            s.len(),
+            Piece::Comment,
+            "unclosed block comment",
+        );
+    }
+    if let Some(result) = literal(s) {
+        return result;
+    }
+    if let Some(body) = s.strip_prefix('\'') {
+        let end = 1 + word_len(body);
+        return (
+            Piece::Token(Tok::Lifetime(s.get(..end).unwrap_or(s).into())),
+            end,
+        );
+    }
+    if ch.is_alphanumeric() || ch == '_' {
+        if let Some(raw) = s.strip_prefix("r#").filter(|raw| word_len(raw) > 0) {
+            let end = word_len(raw);
+            return (
+                Piece::Token(Tok::Ident(raw.get(..end).unwrap_or(raw).into())),
+                2 + end,
+            );
+        }
+        let mut end = word_len(s);
+        if ch.is_ascii_digit() {
+            if let Some(frac) = s
+                .get(end..)
+                .and_then(|t| t.strip_prefix('.'))
+                .filter(|t| t.starts_with(|c: char| c.is_ascii_digit()))
+            {
+                end += 1 + word_len(frac);
+            }
+            return (Piece::Token(Tok::Literal), end);
+        }
+        return (
+            Piece::Token(Tok::Ident(s.get(..end).unwrap_or(s).into())),
+            end,
+        );
+    }
+    (Piece::Token(Tok::Punct(ch)), ch.len_utf8())
+}
+
+fn block_end(body: &str) -> Option<usize> {
+    let mut depth = 1;
+    let mut rest = body;
+    while let Some(pos) = rest.find(['/', '*']) {
+        let tail = rest.get(pos..)?;
+        if let Some(next) = tail.strip_prefix("*/") {
+            rest = next;
+            depth -= 1;
+            if depth == 0 {
+                return Some(2 + body.len() - rest.len());
+            }
+        } else if let Some(next) = tail.strip_prefix("/*") {
+            depth += 1;
+            rest = next;
+        } else {
+            rest = tail.get(1..)?;
+        }
+    }
+    None
+}
+
+fn quoted_end(body: &str, quote: char) -> Option<usize> {
+    let mut chars = body.char_indices();
+    while let Some((index, ch)) = chars.next() {
+        if ch == quote {
+            return Some(index + 1);
+        }
         if ch == '\\' {
-            at += 2;
-        } else if ch == '"' {
-            return at + 1;
-        } else {
-            at += 1;
+            chars.next();
         }
     }
-    chars.len()
+    None
 }
 
-/// `from` — позиция после открывающей кавычки; строка закрывается `"` и `hashes` решётками.
-fn raw_string_end(chars: &[char], from: usize, hashes: usize) -> usize {
-    let mut at = from;
-    while let Some(ch) = chars.get(at).copied() {
-        let closing = chars.iter().skip(at + 1).take(hashes).filter(|c| **c == '#').count();
-        if ch == '"' && closing == hashes {
-            return at + 1 + hashes;
+fn raw_string_end(body: &str, hashes: &str) -> Option<usize> {
+    body.match_indices('"')
+        .map(|(at, _)| at + 1)
+        .find(|at| body.get(*at..).is_some_and(|tail| tail.starts_with(hashes)))
+        .map(|at| at + hashes.len())
+}
+
+fn literal(s: &str) -> Option<(Piece, usize)> {
+    let raw = s
+        .strip_prefix("br")
+        .or_else(|| s.strip_prefix("cr"))
+        .or_else(|| s.strip_prefix('r'));
+    if let Some(prefix) = raw {
+        let tail = prefix.trim_start_matches('#');
+        if let Some(body) = tail.strip_prefix('"') {
+            let hashes = prefix.get(..prefix.len() - tail.len())?;
+            let end = raw_string_end(body, hashes).map(|n| s.len() - body.len() + n);
+            return Some(delimited(
+                end,
+                s.len(),
+                Piece::Token(Tok::Literal),
+                "unclosed raw string",
+            ));
         }
-        at += 1;
     }
-    chars.len()
-}
-
-/// Апостроф открывает символьный литерал (`'a'`, `'\n'`) либо время жизни (`'a`).
-fn quote(chars: &[char], at: usize) -> (Option<Tok>, usize) {
-    let first = chars.get(at + 1).copied();
-    let second = chars.get(at + 2).copied();
-    if first == Some('\\') {
-        let body = chars.iter().skip(at + 3).take_while(|ch| **ch != '\'').count();
-        (Some(Tok::Literal), at + 3 + body + 1)
-    } else if second == Some('\'') {
-        (Some(Tok::Literal), at + 3)
+    let plain = s.strip_prefix(['b', 'c']).unwrap_or(s);
+    let (quote, body) = if let Some(body) = plain.strip_prefix('"') {
+        ('"', body)
     } else {
-        (Some(Tok::Lifetime), ident_end(chars, at + 1).max(at + 1))
-    }
-}
-
-fn number_end(chars: &[char], from: usize) -> usize {
-    let whole = ident_end(chars, from);
-    let has_fraction = chars.get(whole) == Some(&'.')
-        && chars.get(whole + 1).is_some_and(|ch| ch.is_ascii_digit());
-    if has_fraction {
-        ident_end(chars, whole + 1)
-    } else {
-        whole
-    }
-}
-
-/// Идентификатор либо строка с префиксом: `b"…"`, `r"…"`, `r#"…"#`, `br#"…"#`, `c"…"`.
-fn word(chars: &[char], at: usize) -> (Option<Tok>, usize) {
-    let end = ident_end(chars, at);
-    let text: String = chars.iter().take(end).skip(at).collect();
-    let after = chars.get(end).copied();
-    let is_raw_prefix = matches!(text.as_str(), "r" | "br" | "cr");
-    let is_plain_prefix = matches!(text.as_str(), "b" | "c");
-
-    if is_plain_prefix && after == Some('"') {
-        return (Some(Tok::Literal), string_end(chars, end + 1));
-    }
-    if !is_raw_prefix {
-        return (Some(Tok::Ident(text)), end);
-    }
-
-    let hashes = chars.iter().skip(end).take_while(|ch| **ch == '#').count();
-    let opens_string = chars.get(end + hashes) == Some(&'"');
-    if opens_string {
-        (Some(Tok::Literal), raw_string_end(chars, end + hashes + 1, hashes))
-    } else if text == "r" && hashes == 1 {
-        // Сырой идентификатор: `r#type`.
-        let raw_end = ident_end(chars, end + 1);
-        let name: String = chars.iter().take(raw_end).skip(end + 1).collect();
-        (Some(Tok::Ident(name)), raw_end)
-    } else {
-        (Some(Tok::Ident(text)), end)
-    }
+        let body = s.strip_prefix("b'").or_else(|| s.strip_prefix('\''))?;
+        if !s.starts_with("b'") && !body.starts_with('\\') && body.chars().nth(1) != Some('\'') {
+            return None;
+        }
+        ('\'', body)
+    };
+    let end = quoted_end(body, quote).map(|n| s.len() - body.len() + n);
+    Some(delimited(
+        end,
+        s.len(),
+        Piece::Token(Tok::Literal),
+        "unclosed quoted literal",
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn byte_chars_and_lifetime_names() {
+        let src = "b'x' b'\\'' 'outer: 'static";
+        let ts = lex(src);
+        assert_eq!(ts.len(), 5);
+        assert_eq!(ts[0].tok, Tok::Literal);
+        assert_eq!(ts[1].tok, Tok::Literal);
+        assert_eq!(ts[2].tok, Tok::Lifetime("'outer".into()));
+        assert_eq!(ts[4].tok, Tok::Lifetime("'static".into()));
+    }
+
+    #[test]
+    fn truncated_literals_and_comments_report_the_opener() {
+        for tail in ["\"x\\\"", "r##\"x\"#", "/* /* */"] {
+            let out = lex_full(&format!("α\n β {tail}"));
+            assert_eq!(out.errors.len(), 1);
+            assert_eq!((out.errors[0].line, out.errors[0].col), (2, 4));
+        }
+    }
+
+    #[test]
+    fn all_utf8_prefixes_keep_exact_coordinates() {
+        let corpus =
+            "#![cfg(test)]\n/// α\n/*/*中*/ 🦀 */ br##\"β\"#\"## b\"\\\"\" b'\\'' 'a: r#type\nλ";
+        for end in corpus.char_indices().map(|(i, _)| i).chain([corpus.len()]) {
+            let prefix = &corpus[..end];
+            let mut previous = 0;
+            for t in lex_full(prefix).tokens {
+                assert!(
+                    previous <= t.start && t.start < t.end && prefix.get(t.start..t.end).is_some()
+                );
+                let before = &prefix[..t.start];
+                assert_eq!(t.line, before.matches('\n').count() + 1);
+                assert_eq!(
+                    t.col,
+                    before.rsplit('\n').next().unwrap().chars().count() + 1
+                );
+                previous = t.end;
+            }
+        }
+    }
 
     fn idents(src: &str) -> Vec<String> {
         lex(src).iter().filter_map(|t| t.ident().map(str::to_string)).collect()
