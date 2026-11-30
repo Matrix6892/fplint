@@ -5,6 +5,7 @@ mod events;
 mod git;
 use git::git_changes;
 mod verification;
+mod verify_runner;
 
 use domain::{
     args::{self, Action, Command, Config, Flag, Scope},
@@ -295,10 +296,8 @@ fn scan(
 ) -> Result<(), String> {
     let roots = cli.scan_roots(cwd, dirs, r);
     let config_root = meta.map(|m| m.workspace_root.as_path()).unwrap_or(cwd);
-    let excluded: Vec<_> = settings
-        .exclude
-        .iter()
-        .map(|p| config_root.join(p))
+    let excluded: Vec<_> = settings.exclude.iter().map(|p| config_root.join(p))
+        .filter(|p| !cli.flags.contains(&Flag::ExplicitPaths) || !roots.iter().any(|root| root.starts_with(p)))
         .collect();
     let changed = git_changes(cli, &roots, dirs, meta, &excluded, r)?;
     let mut files = BTreeSet::new();

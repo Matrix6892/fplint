@@ -1,0 +1,115 @@
+[
+  {
+    "file": "domain/retry.rs",
+    "rule": "pure-io",
+    "lines": [
+      2
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "domain/balance.rs",
+    "rule": "pure-io",
+    "lines": [
+      2
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "phase.rs",
+    "rule": "serde-bypass",
+    "lines": [
+      2
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "token.rs",
+    "rule": "public-validated-field",
+    "lines": [
+      2
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "exceptions.rs",
+    "rule": "clippy::allow_attributes_without_reason",
+    "lines": [
+      1,
+      3
+    ],
+    "mode": "clippy"
+  },
+  {
+    "file": "domain/report.rs",
+    "rule": "pure-io",
+    "lines": [
+      3
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "domain/credits.rs",
+    "rule": "unused-allow",
+    "lines": [
+      1
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "domain/interactive.rs",
+    "rule": "pure-io",
+    "lines": [
+      2
+    ],
+    "mode": "static"
+  },
+  {
+    "file": "domain/endpoint.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "domain/deadline.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "cache.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "domain/unix_probe.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "domain/data_probe.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "domain/parametrized.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "domain/grammar.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  },
+  {
+    "file": "wire.rs",
+    "rule": null,
+    "lines": [],
+    "mode": "static"
+  }
+]

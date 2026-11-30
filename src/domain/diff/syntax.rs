@@ -26,6 +26,8 @@ pub(crate) fn words(src: &str) -> Vec<Word> {
 pub(crate) struct Function {
     pub name: String,
     pub test: bool,
+    pub harness_test: bool,
+    pub start: usize,
     pub ignores: Vec<Vec<String>>,
     pub body: Range<usize>,
     pub line: usize,
@@ -35,7 +37,9 @@ pub(crate) struct Syntax {
     mates: Vec<Option<usize>>,
     pub excluded: Vec<bool>,
     pub functions: Vec<Function>,
-    pub test_line_ranges: Vec<std::ops::RangeInclusive<usize>>,
+    pub test_items: Vec<Range<usize>>,
+    pub modules: Vec<(String, Range<usize>)>,
+    pub test_crate: bool,
 }
 fn delimiters(tokens: &[Word]) -> Vec<Option<usize>> {
     let mut mates = vec![None; tokens.len()];
@@ -65,6 +69,7 @@ fn delimiters(tokens: &[Word]) -> Vec<Option<usize>> {
 #[derive(Default)]
 struct Attributes {
     test: bool,
+    harness_test: bool,
     ignores: Vec<Vec<String>>,
     first_attr: Option<usize>,
 }
@@ -101,7 +106,9 @@ impl Syntax {
             mates,
             excluded,
             functions: Vec::new(),
-            test_line_ranges: Vec::new(),
+            test_items: Vec::new(),
+            modules: Vec::new(),
+            test_crate: false,
         };
         s.items();
         s
@@ -149,6 +156,7 @@ impl Syntax {
         let strs: Vec<_> = attr.iter().map(String::as_str).collect();
         match strs.as_slice() {
             ["test"] | ["tokio" | "async_std" | "actix_rt", ":", ":", "test", ..] | ["rstest", ..] => {
+                attrs.harness_test = true;
                 attrs.test = true
             }
             ["cfg", "(", predicate @ .., ")"] if requires_test(predicate) => attrs.test = true,
@@ -163,7 +171,11 @@ impl Syntax {
                 .find(|j| self.text(*j) == "{" && self.mate(*j).is_some_and(|k| k > i))
                 .and_then(|j| self.mate(j))
                 .unwrap_or(self.tokens.len());
+            self.test_crate |= scope_end == self.tokens.len();
             self.exclude(i..scope_end);
+        }
+        if inner {
+            *attrs = Attributes::default();
         }
         Some(end + 1)
     }
@@ -220,6 +232,11 @@ impl Syntax {
                     | ":"
             ) {
                 if attrs.test {
+                    if self.text(i) == "use" && !self.functions.iter().any(|f| f.body.contains(&i)) {
+                        if let Some(end) = (i..self.tokens.len()).find(|j| self.text(*j) == ";") {
+                            self.record_test_item(attrs.first_attr.unwrap_or(i), end + 1);
+                        }
+                    }
                     let mut j = i;
                     while j < self.tokens.len() && !matches!(self.text(j), ";" | "}") {
                         if let Some(end) = self.mate(j).filter(|k| *k > j) {
@@ -231,6 +248,10 @@ impl Syntax {
                         }
                         j += 1;
                     }
+                    if self.text(i) != "use" && !self.functions.iter().any(|f| f.body.contains(&i)) {
+                        let end = j + usize::from(self.text(j) == ";");
+                        self.record_test_item(attrs.first_attr.unwrap_or(i), end);
+                    }
                     self.exclude(i..j);
                 }
                 attrs = Attributes::default();
@@ -238,21 +259,30 @@ impl Syntax {
             i += 1;
         }
     }
+    fn record_test_item(&mut self, start: usize, end: usize) {
+        if !self.test_items.last().is_some_and(|r| r.contains(&start)) {
+            self.test_items.push(start..end);
+        }
+    }
     fn item(&mut self, i: usize, attrs: &mut Attributes) {
         let attached = std::mem::take(attrs);
+        if attached.test && self.text(i) == "mod" && self.text(i + 2) == ";" {
+            self.record_test_item(attached.first_attr.unwrap_or(i), i + 3);
+            return;
+        }
         let Some(open) = self.body_open(i + 2) else {
             return;
         };
         let Some(end) = self.mate(open) else { return };
         let test = attached.test || self.excluded.get(i) == Some(&true);
         if test {
-            if let (Some(start), Some(last)) = (
-                self.tokens.get(attached.first_attr.unwrap_or(i)),
-                self.tokens.get(end),
-            ) {
-                self.test_line_ranges.push(start.line..=last.line);
+            if attached.test {
+                self.record_test_item(attached.first_attr.unwrap_or(i), end + 1);
             }
             self.exclude(i..end + 1);
+        }
+        if self.text(i) == "mod" {
+            self.modules.push((self.text(i + 1).to_owned(), open..end));
         }
         let Some(token) = self.tokens.get(i) else {
             return;
@@ -263,6 +293,8 @@ impl Syntax {
             self.functions.push(Function {
                 name: self.text(i + 1).to_owned(),
                 line,
+                start: attached.first_attr.unwrap_or(i),
+                harness_test: attached.harness_test,
                 test,
                 ignores: attached.ignores,
                 body: open + 1..end,

@@ -1,0 +1,148 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+struct Repo(PathBuf);
+impl Drop for Repo {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+impl Repo {
+    fn new(old: &str, new: &str) -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cf-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        let repo = Self(dir);
+        fs::create_dir(repo.0.join("src")).unwrap();
+        fs::write(
+            repo.0.join("Cargo.toml"),
+            "[package]\nname='sales'\nversion='0.1.0'\nedition='2021'\n",
+        )
+        .unwrap();
+        repo.git(&["init", "-q"]);
+        for source in [old, new] {
+            fs::write(repo.0.join("src/lib.rs"), source).unwrap();
+            repo.git(&["add", "."]);
+            repo.git(&["commit", "-qm", "snapshot"]);
+        }
+        repo
+    }
+    fn git(&self, args: &[&str]) {
+        assert!(Command::new("git")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@localhost",
+                "-c",
+                "commit.gpgSign=false",
+                "-c",
+                "core.hooksPath=/dev/null"
+            ])
+            .args(args)
+            .current_dir(&self.0)
+            .status()
+            .unwrap()
+            .success());
+    }
+    fn verify(&self, code: i32) -> String {
+        let o = Command::new(env!("CARGO_BIN_EXE_fplint"))
+            .args(["verify", "--counterfactual", "--base", "HEAD~1", "--jobs", "2"])
+            .current_dir(&self.0)
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(o.status.code(), Some(code), "{text}");
+        text
+    }
+}
+const BASE: &str = "pub fn discount(n:u32)->bool { n > 10 }";
+fn fixed(n: u32) -> String {
+    format!("pub fn discount(n:u32)->bool {{ n >= 10 }} #[cfg(test)] mod sale {{ #[test] fn boundary() {{ assert!(super::discount({n})); }} }}")
+}
+#[test]
+fn real_same_line_regression() {
+    let text = Repo::new(BASE, &fixed(10)).verify(0);
+    assert!(
+        text.contains("ConfirmedRegression") && text.contains("sale::boundary") && text.contains("1 killed"),
+        "{text}"
+    );
+}
+#[test]
+fn weak_test_still_passes_on_base() {
+    let base = format!("{BASE} #[test] fn interior() {{ assert!(discount(13)); }}");
+    let candidate = format!("{} #[test] fn interior() {{ assert!(discount(12)); }}", fixed(10));
+    let repo = Repo::new(&base, &candidate);
+    fs::write(
+        repo.0.join("fplint.toml"),
+        "[rules]\nfailed-to-fail-on-base=\"off\"\n",
+    )
+    .unwrap();
+    let text = repo.verify(1);
+    assert!(
+        text.contains("test interior still passes on base HEAD~1")
+            && text.contains("FailedToFailOnBase")
+            && text.contains("ConfirmedRegression")
+            && text.contains("0 survived"),
+        "{text}"
+    );
+}
+#[test]
+fn new_api_falls_back_to_mutation() {
+    let text = Repo::new("", &fixed(11)).verify(1);
+    assert!(text.contains("Inconclusive") && text.contains(">= → >"), "{text}");
+}
+fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.file_name().is_some_and(|name| name == ".git") {
+            let index = path.join("index");
+            files.push((index.clone(), fs::read(index).unwrap()));
+            continue;
+        }
+        if path.is_dir() {
+            files.extend(snapshot(&path));
+        } else {
+            files.push((path.clone(), fs::read(path).unwrap()));
+        }
+    }
+    files.sort();
+    files
+}
+#[test]
+fn workspace_and_index_remain_byte_identical() {
+    let repo = Repo::new(
+        BASE,
+        r#"
+pub fn discount(n: u32) -> bool { n >= 10 && n <= 20 }
+#[test] fn edges() {
+    assert!(discount(10) && discount(20));
+    assert!(!discount(9) && !discount(21));
+}
+"#,
+    );
+    fs::write(repo.0.join("untracked"), b"sentinel").unwrap();
+    let before = snapshot(&repo.0);
+    assert!(repo.verify(0).contains("3 killed"));
+    let after = snapshot(&repo.0);
+    assert_eq!(
+        before.iter().map(|f| &f.0).collect::<Vec<_>>(),
+        after.iter().map(|f| &f.0).collect::<Vec<_>>()
+    );
+    for ((path, old), (_, new)) in before.iter().zip(after) {
+        assert!(old == &new, "changed {}", path.display());
+    }
+}

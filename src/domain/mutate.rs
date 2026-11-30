@@ -78,7 +78,7 @@ impl Mutant {
 fn binary_operand(s: &Syntax, i: usize) -> bool {
     let prev = s.text(i.saturating_sub(1));
     !matches!(prev, "return" | "if" | "while" | "let" | "mut" | "as" | "match")
-        && (matches!(prev, ")" | "]") || prev.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        && (matches!(prev, ")" | "]" | "?") || prev.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 fn operator(s: &Syntax, i: usize) -> Option<(usize, &'static str, &'static str)> {
     let t = s.tokens.get(i)?;
@@ -113,17 +113,18 @@ fn candidate(s: &Syntax, i: usize) -> Option<(usize, &'static str, &'static str)
     match s.text(i) {
         "true" => Some((i, "false", "assert the boolean outcome")),
         "false" => Some((i, "true", "assert the boolean outcome")),
-        name @ ("saturating_add" | "saturating_sub")
+        name @ ("saturating_add" | "saturating_sub" | "checked_add" | "checked_sub")
             if i > 0 && s.text(i - 1) == "." && s.text(i + 1) == "(" =>
         {
             Some((
                 i,
-                if name == "saturating_add" {
-                    "saturating_sub"
-                } else {
-                    "saturating_add"
+                match name {
+                    "saturating_add" => "saturating_sub",
+                    "saturating_sub" => "saturating_add",
+                    "checked_add" => "checked_sub",
+                    _ => "checked_add",
                 },
-                "test the saturation boundary",
+                "test the arithmetic boundary",
             ))
         }
         _ => operator(s, i),
@@ -260,7 +261,7 @@ mod verification {
     // true && false
     let _literal=r#"true && false"#;
     #[cfg_attr(test,allow(unused_variables))] let a=x.saturating_add(1)-1;
-    let b=y.saturating_sub(1)+1;
+    let b=y.saturating_sub(1).checked_add(0).and_then(|v|v.checked_sub(0)).ok_or(())?+1;
     if x >= y { return Err(()); }
     Ok((a == b || x != y) && (a <= b || a < b || a > b) && true || false)
 }
@@ -274,6 +275,8 @@ mod verification {
             BTreeSet::from([
                 "saturating_add",
                 "saturating_sub",
+                "checked_add",
+                "checked_sub",
                 "-",
                 "+",
                 "x >= y",
@@ -382,68 +385,97 @@ fn f()->bool{
 
 pub struct PriorImplementation {
     pub source: Option<String>,
-    pub tests_changed: bool,
+    pub tests: Vec<String>,
 }
 
-/// Replay production hunks backwards while keeping the candidate test edits.
-/// Within a replacement hunk, retain base production lines and candidate test lines.
-pub fn prior_implementation(
-    file: &str,
-    old: Option<&str>,
-    new: Option<&str>,
-    hunks: &[super::diff::HunkRange],
-) -> PriorImplementation {
-    if file.split('/').any(|s| s == "tests") {
-        return PriorImplementation {
-            source: new.map(str::to_owned),
-            tests_changed: old != new,
-        };
+fn module_path(s: &Syntax, token: usize) -> Vec<&str> {
+    s.modules
+        .iter()
+        .filter(|(_, body)| body.contains(&token))
+        .map(|(name, _)| name.as_str())
+        .collect()
+}
+
+fn harness_tests(s: &Syntax) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut tests = std::collections::BTreeMap::new();
+    for f in s.functions.iter().filter(|f| f.harness_test) {
+        let mut path = module_path(s, f.start);
+        path.push(&f.name);
+        tests.insert(path.join("::"), s.spell(f.start..f.body.end + 1));
     }
+    tests
+}
+
+// Identify the declaration after its attribute token trees. Matching an existing
+// item keeps it on the same side of any lexically scoped macro definitions.
+fn item_key(s: &Syntax, item: &std::ops::Range<usize>) -> Vec<String> {
+    let mut first = item.start;
+    while s.text(first) == "#" {
+        let Some(end) = s.mate(first + 1) else { break };
+        first = end + 1;
+    }
+    let mut key = module_path(s, first)
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    key.extend(s.spell(first..item.end.min(first + 3)));
+    key
+}
+
+/// Owns I₀ + T₁. Keep integration test crates whole. For mixed sources remove the
+/// base test items, then insert candidate items into the corresponding inline module.
+pub fn prior_implementation(file: &str, old: Option<&str>, new: Option<&str>) -> PriorImplementation {
     let before = old.unwrap_or_default();
     let after = new.unwrap_or_default();
-    let old_lines: Vec<_> = before.split_inclusive('\n').collect();
-    let new_lines: Vec<_> = after.split_inclusive('\n').collect();
-    let test_lines =
-        |src: &str| -> BTreeSet<_> { Syntax::new(src).test_line_ranges.into_iter().flatten().collect() };
-    let old_tests = test_lines(before);
-    let new_tests = test_lines(after);
-    let mut result = String::new();
-    let mut cursor = 0;
-    let mut tests_changed = false;
-    for h in hunks {
-        let start = if h.new_count == 0 {
-            h.new_start
-        } else {
-            h.new_start.saturating_sub(1)
+    let base = Syntax::new(before);
+    let candidate = Syntax::new(after);
+    let previous = harness_tests(&base);
+    let tests = harness_tests(&candidate)
+        .into_iter()
+        .filter(|(name, body)| previous.get(name) != Some(body))
+        .map(|(name, _)| name)
+        .collect();
+    if candidate.test_crate || file.split('/').any(|s| s == "tests") {
+        return PriorImplementation {
+            source: new.map(str::to_owned),
+            tests,
         };
-        let prev = if h.old_count == 0 {
-            h.old_start
-        } else {
-            h.old_start.saturating_sub(1)
-        };
-        for l in new_lines.get(cursor..start).unwrap_or_default() {
-            result.push_str(l);
-        }
-        for (i, l) in old_lines.iter().enumerate().skip(prev).take(h.old_count) {
-            if old_tests.contains(&(i + 1)) {
-                tests_changed = true;
-            } else {
-                result.push_str(l);
-            }
-        }
-        for (i, l) in new_lines.iter().enumerate().skip(start).take(h.new_count) {
-            if new_tests.contains(&(i + 1)) {
-                tests_changed = true;
-                result.push_str(l);
-            }
-        }
-        cursor = start.saturating_add(h.new_count);
     }
-    for l in new_lines.get(cursor..).unwrap_or_default() {
-        result.push_str(l);
+    let mut edits = Vec::new();
+    let mut slots = std::collections::BTreeMap::new();
+    for item in &base.test_items {
+        slots.insert(item_key(&base, item), edits.len());
+        edits.push((
+            base.tokens[item.start].start..base.tokens[item.end - 1].end,
+            String::new(),
+        ));
+    }
+    for item in &candidate.test_items {
+        let text = &after[candidate.tokens[item.start].start..candidate.tokens[item.end - 1].end];
+        if let Some(slot) = slots.remove(&item_key(&candidate, item)) {
+            edits[slot].1 = text.to_owned();
+            continue;
+        }
+        let path = module_path(&candidate, item.start);
+        let insert = if path.is_empty() {
+            before.len()
+        } else if let Some((_, body)) = base.modules.iter().find(|(_, r)| {
+            module_path(&base, r.start) == path && !base.test_items.iter().any(|i| i.contains(&r.start))
+        }) {
+            base.tokens[body.end].start
+        } else {
+            // The enclosing production module does not exist on base.
+            continue;
+        };
+        edits.push((insert..insert, format!("\n{text}\n")));
+    }
+    edits.sort_by_key(|(r, _)| (r.start, r.end));
+    let mut source = before.to_owned();
+    for (span, replacement) in edits.into_iter().rev() {
+        source.replace_range(span, &replacement);
     }
     PriorImplementation {
-        source: (!result.is_empty() || old.is_some()).then_some(result),
-        tests_changed,
+        source: (old.is_some() || !source.is_empty()).then_some(source),
+        tests,
     }
 }

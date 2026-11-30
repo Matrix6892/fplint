@@ -10,7 +10,7 @@ pub(super) fn git_changes(
     let Some((base, patch)) = patch(cli)? else {
         return Ok(None);
     };
-    let git = |opts: &[&str]| checked(Process::new("git").args(cli.diff_args(opts, &base)));
+    let git = |opts: &[&str]| checked(Process::new("git").env("GIT_OPTIONAL_LOCKS", "0").args(cli.diff_args(opts, &base)));
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let in_scope = |name: &str| {
         let path = cwd.join(name);
@@ -57,8 +57,8 @@ pub(super) fn git_changes(
             .collect();
         if cli.action == Action::Verify {
             let variation =
-                domain::mutate::prior_implementation(name, old.as_deref(), new.as_deref(), &change.hunks);
-            r.regression_tests_changed |= variation.tests_changed;
+                domain::mutate::prior_implementation(name, old.as_deref(), new.as_deref());
+            r.regression_tests.extend(variation.tests);
             r.prior_sources.insert(name.clone(), variation.source);
         }
         r.changed_lines.insert(name.clone(), lines);
@@ -78,14 +78,8 @@ pub(super) fn git_changes(
             for file in others.split_terminator('\0').filter(|p| in_scope(p)) {
                 let src = fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
                 let count = src.lines().count();
-                let h = diff::HunkRange {
-                    old_start: 0,
-                    old_count: 0,
-                    new_start: 1,
-                    new_count: count,
-                };
-                let prior = domain::mutate::prior_implementation(file, None, Some(&src), &[h]);
-                r.regression_tests_changed |= prior.tests_changed;
+                let prior = domain::mutate::prior_implementation(file, None, Some(&src));
+                r.regression_tests.extend(prior.tests);
                 r.prior_sources.insert(file.into(), prior.source);
                 r.changed_lines.insert(file.into(), (1..=count).collect());
                 for n in diff::audit_test_integrity(file, None, Some(&src)) {
@@ -110,7 +104,7 @@ pub(super) fn git_changes(
 }
 
 fn patch(cli: &Config) -> Result<Option<(String, String)>, String> {
-    let opts = [
+    let mut opts = vec![
         "--relative",
         "--no-ext-diff",
         "--no-color",
@@ -118,10 +112,14 @@ fn patch(cli: &Config) -> Result<Option<(String, String)>, String> {
         "--dst-prefix=b/",
         "-U0",
     ];
+    if cli.action == Action::Verify {
+        opts.push("--no-renames");
+    }
     let mut base = cli.base.clone();
     let invoke = |base: &str| {
         Process::new("git")
             .args(cli.diff_args(&opts, base))
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .env("LC_ALL", "C")
             .output()
             .map_err(|e| e.to_string())

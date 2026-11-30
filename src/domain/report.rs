@@ -152,7 +152,7 @@ pub struct Obligation {
 #[derive(Debug, Default)]
 pub struct Report {
     pub prior_sources: BTreeMap<String, Option<String>>,
-    pub regression_tests_changed: bool,
+    pub regression_tests: Vec<String>,
     pub repair_packet: Option<String>,
     pub changed_lines: BTreeMap<String, Vec<usize>>,
     pub verify_cargo: Option<String>,

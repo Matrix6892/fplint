@@ -1,10 +1,11 @@
+use crate::verify_runner::{counterfactual, parallel_mutations};
 use crate::{
     checked,
-    domain::mutate::{self, MutationOutcome, TestRun},
+    domain::mutate::{self, MutationOutcome},
     report::{Finding, Notice, Principle},
     Config, Path, PathBuf, Process, Report, Scope,
 };
-use std::{fs, io, process::Output};
+use std::{fs, io, process::Output, time::Instant};
 
 struct Sandbox(PathBuf);
 impl Sandbox {
@@ -49,16 +50,21 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     }
     Ok(())
 }
-fn test(cwd: &Path, root: &Path, cli: &Config) -> Result<Output, String> {
+pub(super) fn test(cwd: &Path, root: &Path, cli: &Config, args: &[&str]) -> Result<Output, String> {
+    let target = root.join("target");
     Process::new("timeout")
         .args(["-k", "3s", "60s", "cargo", "test", "--quiet"])
         .args(&cli.cargo_args)
-        .env("CARGO_TARGET_DIR", root.join("target"))
+        .args((!args.is_empty() && cli.cargo_args.is_empty()).then_some("--tests"))
+        .args(args)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_BUILD_BUILD_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
         .current_dir(cwd)
         .output()
         .map_err(|e| format!("cargo test: {e}"))
 }
-fn outcome(out: &Output) -> Result<MutationOutcome, String> {
+pub(super) fn outcome(out: &Output) -> Result<MutationOutcome, String> {
     if out.status.success() {
         return Ok(MutationOutcome::Survived);
     }
@@ -69,34 +75,37 @@ fn outcome(out: &Output) -> Result<MutationOutcome, String> {
     if err.contains("test failed, to rerun") || err.contains("doctest failed") {
         return Ok(MutationOutcome::Killed);
     }
-    if err.contains("could not compile") && err.contains("error[") {
+    if err.contains("could not compile") {
         return Ok(MutationOutcome::Uncompilable);
     }
     Err(crate::failure(out))
 }
-type SavedSources = Vec<(PathBuf, Option<Vec<u8>>)>;
-fn restore_prior(dir: &Path, r: &Report) -> Result<SavedSources, io::Error> {
-    let mut saved = Vec::new();
+pub(super) fn install_prior(dir: &Path, r: &Report) -> io::Result<()> {
     for (name, prior) in &r.prior_sources {
         let path = dir.join(name);
-        let current = match fs::read(&path) {
-            Ok(s) => Some(s),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
         if let Some(src) = prior {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(&path, src)?;
-        } else if current.is_some() {
-            fs::remove_file(&path)?;
+            fs::write(path, src)?;
+        } else if path.try_exists()? {
+            fs::remove_file(path)?;
         }
-        saved.push((path, current));
     }
-    Ok(saved)
+    Ok(())
+}
+
+pub(super) fn clone_seed(seed: &Path, dest: &Path) -> Result<(), String> {
+    checked(
+        Process::new("cp")
+            .args(["-a", "--reflink=auto", "--"])
+            .arg(seed)
+            .arg(dest),
+    )?;
+    Ok(())
 }
 pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), String> {
+    let started = Instant::now();
     let mut mutants = Vec::new();
     for (file, lines) in &r.changed_lines {
         if lines.is_empty() {
@@ -110,10 +119,10 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
         };
         mutants.extend(mutate::generate_mutants(file, &src, lines));
     }
-    if mutants.is_empty() && !r.regression_tests_changed && !cli.flags.contains(&crate::Flag::Mutate) {
+    if mutants.is_empty() && r.regression_tests.is_empty() && !cli.flags.contains(&crate::Flag::Mutate) {
         r.notices.push(Notice {
             file: "verify".into(),
-            message: "0 mutation candidates".into(),
+            message: "0 mutation candidates, 0 changed regression tests".into(),
         });
         return Ok(());
     }
@@ -131,39 +140,35 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
     if temp.starts_with(root) {
         return Err("temporary directory is inside workspace".into());
     }
+    let seed = temp.join("seed");
+    let project = seed.join("project");
+    fs::create_dir_all(&project).map_err(|e| e.to_string())?;
     if cli.scope == Scope::Staged {
-        copy_index(root, temp)?;
+        copy_index(root, &project)?;
     } else {
-        copy_dir(root, temp).map_err(|e| format!("copy workspace: {e}"))?;
+        copy_dir(root, &project).map_err(|e| format!("copy workspace: {e}"))?;
     }
-    let dir = temp.join(cwd.strip_prefix(root).map_err(|e| e.to_string())?);
+    let relative = Path::new("project").join(cwd.strip_prefix(root).map_err(|e| e.to_string())?);
+    let dir = seed.join(&relative);
     r.verify_cargo = Some("failed".into());
-    let baseline = test(&dir, temp, cli)?;
+    let baseline = test(&dir, &seed, cli, &[])?;
     if !baseline.status.success() {
         return Err(format!("baseline cargo test: {}", crate::failure(&baseline)));
     }
-    if r.regression_tests_changed {
-        counterfactual(&dir, temp, cli, r)?;
-    }
-    let mut results = Vec::new();
-    for mutant in mutants {
-        let path = dir.join(&mutant.file);
-        let src = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let edited = mutant.apply(&src);
-        if edited == src {
-            return Err(format!("mutant source changed: {}", mutant.file));
-        }
-        fs::write(&path, edited).map_err(|e| e.to_string())?;
-        let run = outcome(&test(&dir, temp, cli)?)?;
-        fs::write(&path, src).map_err(|e| e.to_string())?;
-        results.push((mutant, run));
-    }
+    let focused = counterfactual(&dir, &seed, cli, r)?;
+    let results = parallel_mutations(&seed, &relative, cli, &mutants, &focused)?;
     let score = mutate::summarize_mutations(results);
     r.notices.push(Notice {
         file: "verify".into(),
         message: format!(
-            "{} mutants: {} killed, {} survived, {} uncompilable, {} timed out",
-            score.total, score.killed, score.survived, score.uncompilable, score.timed_out
+            "{} mutants ({} killed, {} survived, {:.1}% survival, {} uncompilable, {} timed out) in {:.2}s",
+            score.total,
+            score.killed,
+            score.survived,
+            score.survival_rate_pct,
+            score.uncompilable,
+            score.timed_out,
+            started.elapsed().as_secs_f64()
         ),
     });
     for m in score.surviving_mutants {
@@ -182,32 +187,6 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
         return Err("incomplete mutation run".into());
     }
     r.verify_cargo = Some("ok".into());
-    Ok(())
-}
-
-fn counterfactual(dir: &Path, temp: &Path, cli: &Config, r: &mut Report) -> Result<(), String> {
-    let saved = restore_prior(dir, r).map_err(|e| e.to_string())?;
-    let prior = test(dir, temp, cli)?;
-    let run = match outcome(&prior) {
-        Ok(MutationOutcome::Killed) => TestRun::Failed,
-        Ok(MutationOutcome::Survived) => TestRun::Passed,
-        _ => TestRun::Inconclusive(crate::failure(&prior)),
-    };
-    let regression = mutate::counterfactual_result(run, TestRun::Passed);
-    if let mutate::CounterfactualResult::Inconclusive(cause) = &regression {
-        return Err(format!("counterfactual inconclusive: {cause}"));
-    }
-    r.notices.push(Notice {
-        file: "counterfactual".into(),
-        message: format!("{regression:?}"),
-    });
-    for (path, src) in saved {
-        match src {
-            Some(bytes) => fs::write(path, bytes),
-            None => fs::remove_file(path),
-        }
-        .map_err(|e| e.to_string())?;
-    }
     Ok(())
 }
 

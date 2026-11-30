@@ -1,5 +1,5 @@
 profile = "autoregressive"
-exclude = ["eval/corpus", "eval/ab_suite"]
+exclude = ["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]
 pure_dirs = ["domain", "core"]
 pure_crates = []
 chain_limit = 4

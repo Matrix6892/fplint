@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 pub const CLIPPY_TOML_TEMPLATE: &str = include_str!("../../clippy.toml");
 pub const CONFIG_TEMPLATE: &str = r#"profile = "autoregressive"
-exclude = ["eval/corpus"]
+exclude = ["eval/corpus", "eval/blind_corpus"]
 pure_dirs = ["domain", "core"]
 pure_crates = ["domain", "core"]
 forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom"]
@@ -69,7 +69,7 @@ impl Settings {
         ];
         Self {
             profile: Profile::Autoregressive,
-            exclude: names(&["eval/corpus"]),
+            exclude: names(&["eval/corpus", "eval/blind_corpus"]),
             pure: PureConfig {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),
@@ -129,7 +129,7 @@ impl Settings {
 
     pub fn apply_rules(&self, findings: &mut Vec<Finding>) {
         findings.retain_mut(|f| match self.rules.get(&f.rule) {
-            _ if matches!(f.rule.as_str(), "syntax-error" | "survived-mutant") => true,
+            _ if matches!(f.rule.as_str(), "syntax-error" | "survived-mutant" | "failed-to-fail-on-base") => true,
             None if self.profile == Profile::Autoregressive
                 && matches!(f.rule.as_str(), "struct-lifetime" | "long-chain") =>
             {

@@ -38,7 +38,7 @@ pub enum Scope {
 pub const HELP: &str = "\
 fplint — clippy и собственные правила, одна строка на нарушение
 
-Запуск: fplint [check|doctor|init|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
+Запуск: fplint [check|doctor|init|seal|obligations|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
 
   --no-clippy    только собственные правила (миллисекунды, без компиляции)
   --pure ИМЯ     каталог или модуль с чистым кодом; можно повторять
@@ -54,7 +54,7 @@ fplint — clippy и собственные правила, одна строк�
   init --force   перезаписать конфигурацию
   seal [paths…] | seal --check | seal --reopen NAME --reason WHY
   obligations [paths…] [--format compact|json]
-  verify --mutate
+  verify [--mutate] [--counterfactual] [--jobs N]
   -h, --help     эта справка
 
 Пути по умолчанию: текущий каталог. Код возврата: 0 — чисто, 1 — есть нарушения
@@ -67,6 +67,7 @@ pub enum Flag {
     ExplainConfig,
     Force,
     Mutate,
+    Counterfactual,
     ChainOverride,
     PureOverride,
     ExplicitPaths,
@@ -85,6 +86,7 @@ pub struct Config {
     pub pure_names: Vec<String>,
     pub chain_limit: usize,
     pub base: String,
+    pub jobs: Option<std::num::NonZeroU16>,
     pub run_clippy: bool,
     pub cargo_args: Vec<String>,
 }
@@ -170,6 +172,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     let mut paths: Vec<String> = Vec::new();
     let mut pure_names: Vec<String> = Vec::new();
     let mut chain_limit = 4;
+    let mut jobs = None;
     let mut base = "HEAD".to_string();
     let mut run_clippy = true;
     let mut cargo_args: Vec<String> = Vec::new();
@@ -189,6 +192,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "-h" | "--help" => return Ok(Command::Help),
             "--force" if action == Action::Init => {
                 flags.insert(Flag::Force);
+            }
+            "--jobs" if action == Action::Verify => {
+                jobs = Some(value_of("--jobs")?.parse().map_err(|_| "--jobs requires a positive integer")?);
+            }
+            "--counterfactual" if action == Action::Verify => {
+                flags.insert(Flag::Counterfactual);
             }
             "--mutate" if action == Action::Verify => {
                 flags.insert(Flag::Mutate);
@@ -253,6 +262,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         paths,
         pure_names,
         chain_limit,
+        jobs,
         base,
         run_clippy,
         cargo_args,
