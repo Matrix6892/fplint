@@ -1,0 +1,1 @@
+Repair the importer's batch error reporting. Process keys in order, preserving duplicates. Stop at the first missing key, corrupt record or sink failure. Report its index and cause. Successfully written items remain committed. A corrupt record is anything other than exactly two bytes encoding a big-endian value. Preserve the public API and add regression tests.

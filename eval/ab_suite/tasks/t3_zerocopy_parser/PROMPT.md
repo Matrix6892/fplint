@@ -1,0 +1,1 @@
+Implement the borrowed record parser. Each LF-delimited line is KEY=VALUE. Keys match [A-Z][A-Z0-9_]*. The value is the entire remainder, possibly empty. A final LF is optional. Empty input yields no records. Reject the first malformed line (one-based line number). Return slices into the original input and allocate only the output vector. Add regression tests.

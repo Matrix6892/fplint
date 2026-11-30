@@ -1,0 +1,13 @@
+# fplint enables disallowed_types and disallowed_methods for its Clippy run.
+disallowed-types = [
+    { path = "std::cell::RefCell", reason = "pass &mut State from the owner, or document the runtime borrow invariant" },
+    { path = "std::sync::Mutex", reason = "name the shared invariant and the complete critical section" },
+    { path = "std::sync::RwLock", reason = "name the snapshot readers observe and the writer that publishes it" },
+    { path = "parking_lot::Mutex", reason = "identify the owner and document lock order at the boundary" },
+    { path = "tokio::sync::Mutex", reason = "name the async owner and explain which operations may hold the guard across await" },
+]
+
+disallowed-methods = [
+    { path = "core::result::Result::unwrap_or_default", reason = "propagate the error with ?, or match the recoverable variant explicitly" },
+    { path = "std::process::exit", reason = "return ExitCode from main so callers can finish cleanup" },
+]

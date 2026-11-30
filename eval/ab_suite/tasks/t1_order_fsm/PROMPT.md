@@ -1,0 +1,1 @@
+Implement the Order API for a single SKU. Stock belongs to the order. Reserve its positive quantity once, then pay and fulfill. Draft, reserved and paid orders can be cancelled. Release held stock on cancellation exactly once. Fulfillment consumes it. Reject invalid operations without changing state. Preserve the public API and add regression tests.
