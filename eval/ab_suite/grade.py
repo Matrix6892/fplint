@@ -42,13 +42,17 @@ def lint(crate, binary, *flags, timeout=60):
 
 def mutation(score):
     report = score.get("report", {})
+    patterns = (
+        r"(\d+) mutants: (\d+) killed, (\d+) survived, (\d+) uncompilable, (\d+) timed out",
+        r"(\d+) mutants \((\d+) killed, (\d+) survived, [^,]+, (\d+) uncompilable, (\d+) timed out\)(?: in [\d.]+s)?",
+    )
     for notice in report.get("notices", []):
-        match = re.fullmatch(r"(\d+) mutants: (\d+) killed, (\d+) survived, "
-                             r"(\d+) uncompilable, (\d+) timed out", notice["message"])
-        if match:
-            total, killed, survived, invalid, expired = map(int, match.groups())
-            return dict(total=total, killed=killed, survived=survived, invalid=invalid,
-                        timed_out=expired, survival_rate=ratio(survived, killed + survived))
+        for pattern in patterns:
+            match = re.fullmatch(pattern, notice["message"])
+            if match:
+                total, killed, survived, invalid, expired = map(int, match.groups())
+                return dict(total=total, killed=killed, survived=survived, invalid=invalid,
+                            timed_out=expired, survival_rate=ratio(survived, killed + survived))
     return None
 
 

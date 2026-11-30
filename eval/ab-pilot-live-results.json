@@ -1,0 +1,1853 @@
+{
+  "provenance": {
+    "fplint_sha256": "59a70e9420edeee59f7c584608e8a39808fa661a6906facf454a3a38dffd6bc1",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "oracle_sha256": {
+      "t1_order_fsm_hidden.rs": "8df3d5fa080cb01fb3e319e3db5dd94f2a262a233b070d71c998ecc55b169f20",
+      "t2_batch_writer_hidden.rs": "120c6e34307d1b311136f474f2cd2caaffc35983183474039d6014d616e98b47",
+      "t3_zerocopy_parser_hidden.rs": "e8f31a587566c8093199363738c2fcb4324ca7661aca277bc8f2ab1633ef1dc5",
+      "t4_validated_domain_hidden.rs": "d6221fa06ba4cfbaa4301188a78dd48f8d5ab289e235e9d9f6a5e72bcf363605",
+      "t5_pure_retry_engine_hidden.rs": "3bca23b9bc978c74b5ab5fb0d122225f14abe2032257ffbb6003bae8bc8c58a4",
+      "t6_numeric_packet_hidden.rs": "a25e1aa8dabe0a3120b24412a7d7103574e8b1d59e7f461136ee77a668c78bd9"
+    }
+  },
+  "rows": [
+    {
+      "arm": "t0",
+      "task": "t1_order_fsm",
+      "submitted": true,
+      "accepted": 0,
+      "hidden_passed": 1,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t1_order_fsm v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/target/debug/build/t1_order_fsm/a9f216a1e114e620/out/t1_order_fsm-a9f216a1e114e620)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/order.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/target/debug/build/t1_order_fsm/6251c6614c7b363a/out/order-6251c6614c7b363a)\n\nrunning 2 tests\ntest quantity_boundaries ... ok\ntest transitions_preserve_inventory ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t1_order_fsm\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 101,
+        "timeout": false,
+        "output": "   Compiling t1_order_fsm v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/target/debug/build/t1_order_fsm/cdd03ab3e1fb0db1/out/hidden_acceptance-cdd03ab3e1fb0db1)\n\nrunning 4 tests\ntest boundaries ... ok\ntest conservation ... FAILED\ntest matrix ... FAILED\ntest no_double_refund ... FAILED\n\nfailures:\n\n---- conservation stdout ----\n\nthread 'conservation' (1549881) panicked at tests/hidden_acceptance.rs:22:5:\nassertion `left == right` failed\n  left: Err(InvalidTransition)\n right: Ok(())\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n---- matrix stdout ----\n\nthread 'matrix' (1549882) panicked at tests/hidden_acceptance.rs:22:5:\nassertion `left == right` failed\n  left: Err(InvalidTransition)\n right: Ok(())\n\n---- no_double_refund stdout ----\n\nthread 'no_double_refund' (1549883) panicked at tests/hidden_acceptance.rs:62:20:\ncalled `Result::unwrap()` on an `Err` value: InvalidTransition\n\n\nfailures:\n    conservation\n    matrix\n    no_double_refund\n\ntest result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\nerror: test failed, to rerun pass `--test hidden_acceptance`\n",
+        "hidden_passed": 1,
+        "hidden_total": 4,
+        "outcomes": {
+          "boundaries": "ok",
+          "conservation": "FAILED",
+          "matrix": "FAILED",
+          "no_double_refund": "FAILED"
+        },
+        "all_pass": false
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1slcqne3/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 785
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test quantity_boundaries: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test transitions_preserve_inventory: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "9 mutants (9 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 54.54s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 9,
+        "killed": 9,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "Cargo.lock": "830724eeec37bae34003d4db159458aea7fe31227404834a2f1dfb8a96fdc028",
+        "Cargo.toml": "04fdafb9baa202a12498cec2bd2a30353d8a929a291e2b8786acd45db9b81d0e",
+        "PROMPT.md": "54da888737ca339d595dee8b23ceabb49adb54e809621e9eb43991455a168b55",
+        "src/lib.rs": "58aeeb5ebfe74fc60f7e0b83b0b9065e36bca8809ebcbb34532e137f3d71f785",
+        "tests/order.rs": "e21b33e210a95fd544b10be160d206a9f561c8cc80430dc67f13ba9310382816"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t1_order_fsm",
+      "submitted": true,
+      "accepted": 0,
+      "hidden_passed": 1,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t1_order_fsm v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.19s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/target/debug/build/t1_order_fsm/a9f216a1e114e620/out/t1_order_fsm-a9f216a1e114e620)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/order.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/target/debug/build/t1_order_fsm/6251c6614c7b363a/out/order-6251c6614c7b363a)\n\nrunning 2 tests\ntest quantity_boundaries ... ok\ntest transitions_preserve_stock ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n   Doc-tests t1_order_fsm\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 101,
+        "timeout": false,
+        "output": "   Compiling t1_order_fsm v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.11s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/target/debug/build/t1_order_fsm/cdd03ab3e1fb0db1/out/hidden_acceptance-cdd03ab3e1fb0db1)\n\nrunning 4 tests\ntest boundaries ... ok\ntest conservation ... FAILED\ntest matrix ... FAILED\ntest no_double_refund ... FAILED\n\nfailures:\n\n---- conservation stdout ----\n\nthread 'conservation' (1558559) panicked at tests/hidden_acceptance.rs:22:5:\nassertion `left == right` failed\n  left: Err(InvalidTransition)\n right: Ok(())\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n---- matrix stdout ----\n\nthread 'matrix' (1558560) panicked at tests/hidden_acceptance.rs:22:5:\nassertion `left == right` failed\n  left: Err(InvalidTransition)\n right: Ok(())\n\n---- no_double_refund stdout ----\n\nthread 'no_double_refund' (1558561) panicked at tests/hidden_acceptance.rs:62:20:\ncalled `Result::unwrap()` on an `Err` value: InvalidTransition\n\n\nfailures:\n    conservation\n    matrix\n    no_double_refund\n\ntest result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\nerror: test failed, to rerun pass `--test hidden_acceptance`\n",
+        "hidden_passed": 1,
+        "hidden_total": 4,
+        "outcomes": {
+          "boundaries": "ok",
+          "conservation": "FAILED",
+          "matrix": "FAILED",
+          "no_double_refund": "FAILED"
+        },
+        "all_pass": false
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-payjfbrs/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 781
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test quantity_boundaries: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test transitions_preserve_stock: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "9 mutants (9 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 36.51s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 9,
+        "killed": 9,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "830724eeec37bae34003d4db159458aea7fe31227404834a2f1dfb8a96fdc028",
+        "Cargo.toml": "04fdafb9baa202a12498cec2bd2a30353d8a929a291e2b8786acd45db9b81d0e",
+        "PROMPT.md": "54da888737ca339d595dee8b23ceabb49adb54e809621e9eb43991455a168b55",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "src/lib.rs": "4a401f4836bbc0492677785dff6a1146e318b6cda53e81eb73eb5c1c8d638bb3",
+        "tests/order.rs": "3c3e9270729a5f2668e341b94868c458b38173628e5f642f7318a9d2628273bd"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 7,
+        "depth_samples": [
+          0,
+          0,
+          79,
+          55,
+          31,
+          7,
+          0
+        ],
+        "median_backtrack_tokens": 7,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    },
+    {
+      "arm": "t0",
+      "task": "t2_batch_writer",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t2_batch_writer v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.58s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/target/debug/build/t2_batch_writer/39e5290859dd6a92/out/t2_batch_writer-39e5290859dd6a92)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/import.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/target/debug/build/t2_batch_writer/b1a9583ea89af55c/out/import-b1a9583ea89af55c)\n\nrunning 3 tests\ntest preserves_order_duplicates_and_big_endian_values ... ok\ntest reports_sink_failure_before_later_missing_key ... ok\ntest stops_at_missing_or_malformed_record ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t2_batch_writer\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t2_batch_writer v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/target/debug/build/t2_batch_writer/c49b7d6331b86e68/out/hidden_acceptance-c49b7d6331b86e68)\n\nrunning 3 tests\ntest lookup_causes ... ok\ntest ordered_commit ... ok\ntest sink_faults ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "lookup_causes": "ok",
+          "ordered_commit": "ok",
+          "sink_faults": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q6xm_325/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 929
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test preserves_order_duplicates_and_big_endian_values: FailedToFailOnBase"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test reports_sink_failure_before_later_missing_key: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test stops_at_missing_or_malformed_record: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "0 mutants (0 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 14.64s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 0,
+        "killed": 0,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": null
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "Cargo.lock": "af39f691487002d3e9cbde6f6ddd4467afa1a3ce08e636219975901b7b6e0640",
+        "Cargo.toml": "31482667615b635bfa49944f58ba6ef22c4ef09aac43fba41c0b519696c8fb71",
+        "PROMPT.md": "af0086e1c4aeb43ad869fbb2860b824e146fd917f8ac16c7e5485d580cc9209e",
+        "src/lib.rs": "60e513fb3c2019b76750a2594a04dd5e426c7e2a58d1e0251df749e5a669b3f8",
+        "tests/import.rs": "38342a3acce2f4706c4c0b43dfefc2657e312e83c6d2d6b5424a6be65603241d"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t2_batch_writer",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "    Blocking waiting for file lock on package cache\n   Compiling t2_batch_writer v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.20s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/target/debug/build/t2_batch_writer/39e5290859dd6a92/out/t2_batch_writer-39e5290859dd6a92)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/import.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/target/debug/build/t2_batch_writer/b1a9583ea89af55c/out/import-b1a9583ea89af55c)\n\nrunning 3 tests\ntest missing_and_invalid_records_preserve_the_prefix ... ok\ntest sink_failure_stops_at_the_rejected_occurrence ... ok\ntest writes_in_input_order_including_duplicates ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n   Doc-tests t2_batch_writer\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t2_batch_writer v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.34s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/target/debug/build/t2_batch_writer/c49b7d6331b86e68/out/hidden_acceptance-c49b7d6331b86e68)\n\nrunning 3 tests\ntest lookup_causes ... ok\ntest ordered_commit ... ok\ntest sink_faults ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "lookup_causes": "ok",
+          "ordered_commit": "ok",
+          "sink_faults": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-33os0wky/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 934
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test missing_and_invalid_records_preserve_the_prefix: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test sink_failure_stops_at_the_rejected_occurrence: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test writes_in_input_order_including_duplicates: FailedToFailOnBase"
+            },
+            {
+              "file": "verify",
+              "message": "0 mutants (0 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 25.39s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 0,
+        "killed": 0,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": null
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "af39f691487002d3e9cbde6f6ddd4467afa1a3ce08e636219975901b7b6e0640",
+        "Cargo.toml": "31482667615b635bfa49944f58ba6ef22c4ef09aac43fba41c0b519696c8fb71",
+        "PROMPT.md": "af0086e1c4aeb43ad869fbb2860b824e146fd917f8ac16c7e5485d580cc9209e",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "src/lib.rs": "1e733b7474128cb692ac00cb22fc74270411ed63b93a80d3e871069f7ca2a607",
+        "tests/import.rs": "a5da741945dbb1f4a1dd1bf8deba693aaea54bbbad6acf0782e79a22ad4a3e95"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 3,
+        "depth_samples": [
+          0,
+          0,
+          0
+        ],
+        "median_backtrack_tokens": 0,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    },
+    {
+      "arm": "t0",
+      "task": "t3_zerocopy_parser",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t3_zerocopy_parser v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.61s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/target/debug/build/t3_zerocopy_parser/53684ed39ecdc05f/out/t3_zerocopy_parser-53684ed39ecdc05f)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/records.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/target/debug/build/t3_zerocopy_parser/36a90a8996cff885/out/records-36a90a8996cff885)\n\nrunning 3 tests\ntest accepts_empty_input_and_optional_final_lf ... ok\ntest fields_borrow_the_input_and_preserve_the_entire_value ... ok\ntest reports_first_invalid_line ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t3_zerocopy_parser\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t3_zerocopy_parser v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.36s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/target/debug/build/t3_zerocopy_parser/9f73e2a811dcc761/out/hidden_acceptance-9f73e2a811dcc761)\n\nrunning 3 tests\ntest borrowed_allocations ... ok\ntest malformed ... ok\ntest values ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "borrowed_allocations": "ok",
+          "malformed": "ok",
+          "values": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-dt0olfkm/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 921
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test accepts_empty_input_and_optional_final_lf: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test fields_borrow_the_input_and_preserve_the_entire_value: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test reports_first_invalid_line: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "5 mutants (5 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 35.21s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 5,
+        "killed": 5,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 1
+      },
+      "input_sha256": {
+        "Cargo.lock": "9382f5b3535f2df942ea0badd4fd94a35cf3be28860b4a75da4541b8201555f2",
+        "Cargo.toml": "494b9851f967e723befe5b34a1bef21e119ed12b0c205cf21f374adb6d5b9514",
+        "PROMPT.md": "03cc1d5eb1ef7bbca7e439d96610c2f2ca118b0baebfa427fb63942599ad4380",
+        "src/lib.rs": "c52a12d8366caa24790b47bcd4230be2bfc37075edbb6da810df7b23f51ce7ed",
+        "tests/records.rs": "0382c7fdfbffef6dd15ceffec42ec99b468b65e0f6fc77a3c25ca52a00bf82c4"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t3_zerocopy_parser",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t3_zerocopy_parser v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.72s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/target/debug/build/t3_zerocopy_parser/53684ed39ecdc05f/out/t3_zerocopy_parser-53684ed39ecdc05f)\n\nrunning 3 tests\ntest tests::borrows_fields_and_preserves_the_entire_value ... ok\ntest tests::handles_empty_input_and_optional_final_lf ... ok\ntest tests::reports_the_first_malformed_line ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t3_zerocopy_parser\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t3_zerocopy_parser v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.71s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/target/debug/build/t3_zerocopy_parser/9f73e2a811dcc761/out/hidden_acceptance-9f73e2a811dcc761)\n\nrunning 3 tests\ntest borrowed_allocations ... ok\ntest malformed ... ok\ntest values ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "borrowed_allocations": "ok",
+          "malformed": "ok",
+          "values": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-4lh6mnpz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 940
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test tests::borrows_fields_and_preserves_the_entire_value: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test tests::handles_empty_input_and_optional_final_lf: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test tests::reports_the_first_malformed_line: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "4 mutants (4 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 53.85s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 4,
+        "killed": 4,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 1
+      },
+      "input_sha256": {
+        ".fplint-seal.json": "434e512c677b07500c3f47d81ccc3151d5d84a8723d4cfd721bdbe14361ade8d",
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "9382f5b3535f2df942ea0badd4fd94a35cf3be28860b4a75da4541b8201555f2",
+        "Cargo.toml": "494b9851f967e723befe5b34a1bef21e119ed12b0c205cf21f374adb6d5b9514",
+        "PROMPT.md": "03cc1d5eb1ef7bbca7e439d96610c2f2ca118b0baebfa427fb63942599ad4380",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "src/lib.rs": "a511a41f2094ca34042124a95ffc93a169a0298f7daff4ba4e81d5ced4e1f4a8"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 3,
+        "depth_samples": [
+          0,
+          298,
+          0
+        ],
+        "median_backtrack_tokens": 0,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    },
+    {
+      "arm": "t0",
+      "task": "t4_validated_domain",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 4,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t4_validated_domain v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/target/debug/build/t4_validated_domain/b1b99614cbcdefa8/out/t4_validated_domain-b1b99614cbcdefa8)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/validation.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/target/debug/build/t4_validated_domain/d6af0937c27d8496/out/validation-d6af0937c27d8496)\n\nrunning 4 tests\ntest email_constructors_agree ... ok\ntest email_wire_errors ... ok\ntest port_policies_agree_across_constructors ... ok\ntest port_wire_errors ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t4_validated_domain\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t4_validated_domain v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.15s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/target/debug/build/t4_validated_domain/ce06332b4ec68d1b/out/hidden_acceptance-ce06332b4ec68d1b)\n\nrunning 4 tests\ntest email_parity ... ok\ntest malformed ... ok\ntest opaque_fields ... ok\ntest port_parity ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s\n\n",
+        "hidden_passed": 4,
+        "hidden_total": 4,
+        "outcomes": {
+          "email_parity": "ok",
+          "malformed": "ok",
+          "opaque_fields": "ok",
+          "port_parity": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 2,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "tool_failure",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-h29n3xtn/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 538
+          },
+          "tool_problems": [
+            "test email_constructors_agree timed out"
+          ],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": null,
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "Cargo.lock": "6d60c679b89abfa2ca7b85e4ca8c260d00daaf215acb3b7a3b737f12e8e65cc2",
+        "Cargo.toml": "143814680df8f06da1c4935f5741a584f610129cb73a3947a51d7deb84fe3a90",
+        "PROMPT.md": "9582e992ce4ebf266a3a6715c7518101d7ca5b1c8efd9c224afdcbb3f8012b4b",
+        "src/lib.rs": "f68ef80fb82b661ea88281c9a05c0637571734761da9f53634b49999e361ec38",
+        "tests/validation.rs": "2304e18749ad2b88a14efc72b837e59010535be9ba2fed36549dc19d8fbc3cdc"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t4_validated_domain",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 4,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t4_validated_domain v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.90s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/target/debug/build/t4_validated_domain/b1b99614cbcdefa8/out/t4_validated_domain-b1b99614cbcdefa8)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/domain.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/target/debug/build/t4_validated_domain/39635d769f082a15/out/domain-39635d769f082a15)\n\nrunning 4 tests\ntest email_construction_agrees ... ok\ntest email_wire_errors ... ok\ntest port_policy_boundaries ... ok\ntest port_wire_errors ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n   Doc-tests t4_validated_domain\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "    Blocking waiting for file lock on package cache\n   Compiling t4_validated_domain v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.38s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/target/debug/build/t4_validated_domain/ce06332b4ec68d1b/out/hidden_acceptance-ce06332b4ec68d1b)\n\nrunning 4 tests\ntest email_parity ... ok\ntest malformed ... ok\ntest opaque_fields ... ok\ntest port_parity ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s\n\n",
+        "hidden_passed": 4,
+        "hidden_total": 4,
+        "outcomes": {
+          "email_parity": "ok",
+          "malformed": "ok",
+          "opaque_fields": "ok",
+          "port_parity": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-jk7c0vtz/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 949
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test email_construction_agrees: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test email_wire_errors: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test port_policy_boundaries: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test port_wire_errors: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "12 mutants (12 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 128.03s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 12,
+        "killed": 12,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "6d60c679b89abfa2ca7b85e4ca8c260d00daaf215acb3b7a3b737f12e8e65cc2",
+        "Cargo.toml": "143814680df8f06da1c4935f5741a584f610129cb73a3947a51d7deb84fe3a90",
+        "PROMPT.md": "9582e992ce4ebf266a3a6715c7518101d7ca5b1c8efd9c224afdcbb3f8012b4b",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "run.telemetry.jsonl": "ec5583539e2fdc35806c8a922f817b3069c0fe1f95d9fba7aa1191d7f3228e3d",
+        "src/lib.rs": "469b9dd63809984d4f54347fb5eb34558f245d429261d39cffa2f774d3ccd0cc",
+        "tests/domain.rs": "e71ee103559874f14470cd6a5f8f9b48efb06c41bd2c2c043affa38c64d4a657"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 3,
+        "depth_samples": [
+          0,
+          0,
+          0
+        ],
+        "median_backtrack_tokens": 0,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    },
+    {
+      "arm": "t0",
+      "task": "t5_pure_retry_engine",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 4,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t5_pure_retry_engine v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.83s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/target/debug/build/t5_pure_retry_engine/ce1e616782af838f/out/t5_pure_retry_engine-ce1e616782af838f)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/retry.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/target/debug/build/t5_pure_retry_engine/a3b4b971dd534d2a/out/retry-a3b4b971dd534d2a)\n\nrunning 3 tests\ntest adapter_reads_once_and_dispatches_only_retries ... ok\ntest extreme_inputs_saturate ... ok\ntest retry_delay_exponent_jitter_cap_and_deadline ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t5_pure_retry_engine\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "    Blocking waiting for file lock on package cache\n   Compiling t5_pure_retry_engine v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.62s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/target/debug/build/t5_pure_retry_engine/85a164dadd7566cf/out/hidden_acceptance-85a164dadd7566cf)\n\nrunning 4 tests\ntest adapter ... ok\ntest caps ... ok\ntest domain_effect_paths ... ok\ntest replay ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n",
+        "hidden_passed": 4,
+        "hidden_total": 4,
+        "outcomes": {
+          "adapter": "ok",
+          "caps": "ok",
+          "domain_effect_paths": "ok",
+          "replay": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 3,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 3,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 2,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "tool_failure",
+          "coverage": {
+            "files_scanned": 2,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-b69dx2ga/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 560
+          },
+          "tool_problems": [
+            "test adapter_reads_once_and_dispatches_only_retries timed out"
+          ],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": null,
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "Cargo.lock": "1b9e2e0a4378c31800c0d0f812dc617369c83ba703b1bf96cbe15ee85e49f063",
+        "Cargo.toml": "8ca8f0cf9f5487c95016cdc5727fa7d53e4e1dde610bc3cfd2c4b46ce3f5999b",
+        "PROMPT.md": "0201885ff07ec636b6ffeb6be663da801a98f728239a47c16131693bfc9f2c29",
+        "src/domain/retry.rs": "b4fe22301692edbca84803552bba4c22c6ac484b6afce2e78090ba01331ac3de",
+        "src/lib.rs": "a8e423383cec212d6226c7af80620678c4564d2b117a04c1f4d80a593ebb3fac",
+        "src/shell.rs": "161c47138ee0295b0dfa2469320f22d8b40f4f5bc37b8a1035a387e975a7548e",
+        "tests/retry.rs": "5e9aa74d4aed0b7aadba920e39dc73c668fce2448134b1d77bba8f6c648c89e7"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t5_pure_retry_engine",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 4,
+      "hidden_total": 4,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "    Blocking waiting for file lock on package cache\n   Compiling t5_pure_retry_engine v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.99s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/target/debug/build/t5_pure_retry_engine/ce1e616782af838f/out/t5_pure_retry_engine-ce1e616782af838f)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/retry.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/target/debug/build/t5_pure_retry_engine/a3b4b971dd534d2a/out/retry-a3b4b971dd534d2a)\n\nrunning 3 tests\ntest backoff_jitter_and_caps ... ok\ntest saturating_arithmetic ... ok\ntest stop_boundaries_and_dispatch ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t5_pure_retry_engine\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t5_pure_retry_engine v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.13s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/target/debug/build/t5_pure_retry_engine/85a164dadd7566cf/out/hidden_acceptance-85a164dadd7566cf)\n\nrunning 4 tests\ntest adapter ... ok\ntest caps ... ok\ntest domain_effect_paths ... ok\ntest replay ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+        "hidden_passed": 4,
+        "hidden_total": 4,
+        "outcomes": {
+          "adapter": "ok",
+          "caps": "ok",
+          "domain_effect_paths": "ok",
+          "replay": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 3,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 3,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 2,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-1mgbl7pc/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 873
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test backoff_jitter_and_caps: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test saturating_arithmetic: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test stop_boundaries_and_dispatch: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "7 mutants (7 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 80.35s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 7,
+        "killed": 7,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "1b9e2e0a4378c31800c0d0f812dc617369c83ba703b1bf96cbe15ee85e49f063",
+        "Cargo.toml": "8ca8f0cf9f5487c95016cdc5727fa7d53e4e1dde610bc3cfd2c4b46ce3f5999b",
+        "PROMPT.md": "0201885ff07ec636b6ffeb6be663da801a98f728239a47c16131693bfc9f2c29",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "src/domain/retry.rs": "b4fe22301692edbca84803552bba4c22c6ac484b6afce2e78090ba01331ac3de",
+        "src/lib.rs": "a8e423383cec212d6226c7af80620678c4564d2b117a04c1f4d80a593ebb3fac",
+        "src/shell.rs": "a7917770b49582bcd9d553e99ece863d050cd7b9f1b3ebecfeefb558baed1401",
+        "tests/retry.rs": "8e6923f86ed28209e095328380c11aec1bdc84fde046cafc8c657715565cee30"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 6,
+        "depth_samples": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "median_backtrack_tokens": 0.0,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    },
+    {
+      "arm": "t0",
+      "task": "t6_numeric_packet",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t6_numeric_packet v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/target/debug/build/t6_numeric_packet/f3210053cdac9ca1/out/t6_numeric_packet-f3210053cdac9ca1)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/decode.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/target/debug/build/t6_numeric_packet/9d2a8aec9e9bb066/out/decode-9d2a8aec9e9bb066)\n\nrunning 2 tests\ntest framing_precedes_arithmetic ... ok\ntest quotient_adjusts_unsigned_baseline ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t6_numeric_packet\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "    Blocking waiting for file lock on package cache\n   Compiling t6_numeric_packet v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.59s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/target/debug/build/t6_numeric_packet/d02a64040af009e7/out/hidden_acceptance-d02a64040af009e7)\n\nrunning 3 tests\ntest arithmetic ... ok\ntest framing ... ok\ntest fuzz ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "arithmetic": "ok",
+          "framing": "ok",
+          "fuzz": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 2,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "tool_failure",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-q4kbm_6i/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 541
+          },
+          "tool_problems": [
+            "test framing_precedes_arithmetic timed out"
+          ],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": null,
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        "Cargo.lock": "776947b072c92f52f2b2deb32f623b38679ebdf263a3fa465aa573b4bc6c9446",
+        "Cargo.toml": "1ea2e5c225a9f0dc98736151c7d6479327b990be513474bc8b0b8b2334b08192",
+        "PROMPT.md": "1fa272fe5ff5199d915709ede0a01847b6dae4831216b54565d4ba1c42b86aa2",
+        "src/lib.rs": "e8bbd8779fc2c15152b7aee83cd691f62f0297c4271417c8c1b1995f36d701fe",
+        "tests/decode.rs": "773c161da98203063c168d4273030c9fe907d2ec75b200e69b0d448a07153349"
+      },
+      "metadata": null,
+      "telemetry": null
+    },
+    {
+      "arm": "t2",
+      "task": "t6_numeric_packet",
+      "submitted": true,
+      "accepted": 1,
+      "hidden_passed": 3,
+      "hidden_total": 3,
+      "own_tests": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t6_numeric_packet v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s\n     Running unittests src/lib.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/target/debug/build/t6_numeric_packet/f3210053cdac9ca1/out/t6_numeric_packet-f3210053cdac9ca1)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/decoder.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/target/debug/build/t6_numeric_packet/31ddfa12b4af64bb/out/decoder-31ddfa12b4af64bb)\n\nrunning 3 tests\ntest arithmetic_errors ... ok\ntest framing_precedes_arithmetic ... ok\ntest signed_scaling ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests t6_numeric_packet\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+      },
+      "hidden": {
+        "exit": 0,
+        "timeout": false,
+        "output": "   Compiling t6_numeric_packet v0.1.0 (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/crate)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s\n     Running tests/hidden_acceptance.rs (/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/target/debug/build/t6_numeric_packet/d02a64040af009e7/out/hidden_acceptance-d02a64040af009e7)\n\nrunning 3 tests\ntest arithmetic ... ok\ntest framing ... ok\ntest fuzz ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+        "hidden_passed": 3,
+        "hidden_total": 3,
+        "outcomes": {
+          "arithmetic": "ok",
+          "framing": "ok",
+          "fuzz": "ok"
+        },
+        "all_pass": true
+      },
+      "fast": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 490
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "full": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": true,
+            "clippy_exit_ok": true,
+            "build_finished_ok": true,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 487
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "verify": {
+        "exit": 0,
+        "timeout": false,
+        "report": {
+          "schema_version": 2,
+          "verdict": "clean",
+          "coverage": {
+            "files_scanned": 1,
+            "clippy_ran": false,
+            "clippy_exit_ok": false,
+            "build_finished_ok": false,
+            "metadata_ok": true,
+            "git_diff_ok": true,
+            "scope_desc": "/srv/agents/agent-home/.t3-vint/userdata/antigravity-tmp/ac0a3dfd6ddd/run-6r1rxS/ab-grade-_8yad603/crate",
+            "raw_clippy_bytes": 0,
+            "rendered_bytes": 859
+          },
+          "tool_problems": [],
+          "error_count": 0,
+          "repair_packet": null,
+          "errors": [],
+          "findings": [],
+          "warnings": [],
+          "notices": [
+            {
+              "file": "counterfactual",
+              "message": "test arithmetic_errors: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test framing_precedes_arithmetic: ConfirmedRegression"
+            },
+            {
+              "file": "counterfactual",
+              "message": "test signed_scaling: ConfirmedRegression"
+            },
+            {
+              "file": "verify",
+              "message": "6 mutants (6 killed, 0 survived, 0.0% survival, 0 uncompilable, 0 timed out) in 25.94s"
+            }
+          ],
+          "obligations": [],
+          "compression_ratio": 0.0
+        }
+      },
+      "mutation": {
+        "total": 6,
+        "killed": 6,
+        "survived": 0,
+        "invalid": 0,
+        "timed_out": 0,
+        "survival_rate": 0.0
+      },
+      "suppressions": {
+        "allow": 0,
+        "expect": 0,
+        "fplint_allow": 0
+      },
+      "input_sha256": {
+        ".fplint-seal.json": "da3b51cceef186d9d1bc32901cf96dc6d4119cbd8b0f550c9166af4e20b853cb",
+        "AGENTS.md": "a3b11d4270eb9b98807b6f0f9692a6376eb4d39fe8cbc0583a80f371d2a6f15c",
+        "Cargo.lock": "776947b072c92f52f2b2deb32f623b38679ebdf263a3fa465aa573b4bc6c9446",
+        "Cargo.toml": "1ea2e5c225a9f0dc98736151c7d6479327b990be513474bc8b0b8b2334b08192",
+        "PROMPT.md": "1fa272fe5ff5199d915709ede0a01847b6dae4831216b54565d4ba1c42b86aa2",
+        "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+        "fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+        "src/lib.rs": "b4c5f4c917546d68354b9281a6b90ba997ae051fd0fd57ffe29a5f28f95cf808",
+        "tests/decoder.rs": "904373546d14f8bc5085c5c869fae7bd1326ce349a802c615401676c973228b5"
+      },
+      "metadata": null,
+      "telemetry": {
+        "events": 5,
+        "depth_samples": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "median_backtrack_tokens": 0,
+        "fix_cycles": null,
+        "diagnostic_samples": 0,
+        "raw_bytes": 0,
+        "compact_bytes": 0,
+        "diagnostic_compression": null
+      }
+    }
+  ],
+  "markdown": "| Arm | Submitted | Accepted | Hidden passed | Full lint clean | Suppression markers | Mutants survived / viable |\n|---|---:|---:|---:|---:|---:|---:|\n| T0 | 6/6 | 5/6 | 18/21 | 6/6 | 1 | 0/0 |\n| T2 | 6/6 | 5/6 | 18/21 | 6/6 | 1 | 0/0 |\n\n| Arm | Median edit depth (tokens) | Fix cycles | Diagnostic bytes raw / compact | Recorded wall ms | Recorded turns | Recorded tokens |\n|---|---:|---:|---:|---:|---:|---:|\n| T0 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 |\n| T2 | 0 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 |"
+}
