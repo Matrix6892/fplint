@@ -47,101 +47,168 @@ fn primary(m: &RustcMessage) -> Option<&Span> {
     m.spans.iter().find(|s| s.is_primary)
 }
 
-fn description(span: &Span) -> String {
-    let source = span.text.first().map(String::as_str).unwrap_or("");
-    let start = span.column_start.saturating_sub(1);
-    let length = if span.line_end == span.line_start && span.column_end > span.column_start {
-        span.column_end - span.column_start
-    } else {
-        36
-    };
-    let excerpt: String = source.chars().skip(start).take(length.min(36)).collect();
-    let snippet = excerpt.trim();
-    format!(
-        "{} {} {}",
-        coordinate(span),
-        cap(span.label.as_deref().unwrap_or(""), 64),
-        cap(snippet, 36)
-    )
-    .trim_end()
-    .into()
+fn excerpt(s: &Span) -> String {
+    s.text
+        .first()
+        .map(|line| {
+            line.chars()
+                .skip(s.column_start.saturating_sub(1))
+                .take(s.column_end.saturating_sub(s.column_start).min(28))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn format_borrow_packet(m: &RustcMessage) -> Option<String> {
     let code = m.code.as_deref()?;
-    let choice = match code {
-        "E0502" | "E0503" | "E0499" | "E0506" => "Нужно прежнее значение? Извлеки его до мутации. Нужно новое? Прочитай после завершения заимствования.",
-        "E0505" | "E0382" | "E0507" => "Кому нужно владение? Передай ссылку читателю или перенеси передачу владения за последнее использование.",
-        "E0597" => "Кто владеет значением при последнем чтении? Продли жизнь владельца или верни данные во владении.",
-        _ => return None,
-    };
-    let mut lines = vec![format!(
-        "{code} {}",
-        primary(m).map(coordinate).unwrap_or_else(|| m.file.clone())
-    )];
-    lines.push(cap(&m.message, 88));
-    let secondary: Vec<_> = m.spans.iter().filter(|s| !s.is_primary).collect();
-    let later = secondary.iter().copied().find(|s| {
+    let site = primary(m)?;
+    let secondary = || m.spans.iter().filter(|s| !s.is_primary);
+    let later = secondary().find(|s| {
         s.label
             .as_deref()
             .is_some_and(|l| l.contains("later") || l.contains("subsequent"))
     });
-    let origin = secondary
-        .iter()
-        .copied()
-        .find(|s| !later.is_some_and(|l| std::ptr::eq(l, *s)));
-    if let Some(span) = origin {
-        lines.push(format!("origin {}", description(span)));
-    }
-    if let Some(span) = later {
-        lines.push(format!("use {}", description(span)));
-    } else if let Some(span) = secondary.get(1) {
-        lines.push(format!("related {}", description(span)));
-    }
-    if let Some(span) = primary(m) {
-        if let Some(label) = &span.label {
-            lines.push(cap(label, 54));
+    let origin = secondary().find(|s| Some(*s) != later);
+    let (summary, choice) = match code {
+        "E0502" => (
+            if site
+                .label
+                .as_deref()
+                .is_some_and(|l| l.starts_with("immutable"))
+            {
+                "immutable vs mutable"
+            } else {
+                "mutable vs immutable"
+            },
+            "old? use first. new? read after",
+        ),
+        "E0503" | "E0499" | "E0506" => (
+            m.message.as_str(),
+            "old? copy first; new? read after borrow ends",
+        ),
+        "E0505" | "E0382" | "E0507" => (
+            m.message.as_str(),
+            "ownership? borrow instead or move after last use",
+        ),
+        "E0597" => (
+            m.message.as_str(),
+            "lifetime? extend owner or return owned data",
+        ),
+        _ => return None,
+    };
+    let mut packet = format!("{code} {} {}", coordinate(site), cap(summary, 88));
+    for (role, span) in [("origin", origin), ("use", later)] {
+        if let Some(s) = span {
+            packet.push_str(&format!("\n{role} {} {}", coordinate(s), excerpt(s)));
         }
     }
-    let head = cap(
-        &lines.join("\n"),
-        DEFAULT_TOKEN_BUDGET * 4 - choice.chars().count() - 1,
-    );
-    Some(format!("{head}\n{choice}"))
+    Some(format!("{packet}\n{choice}"))
 }
 
-fn root_packet(m: &RustcMessage) -> String {
-    if let Some(packet) = format_borrow_packet(m) {
-        return packet;
-    }
-    let location = primary(m).map(coordinate).unwrap_or_else(|| m.file.clone());
-    let mut packet = format!(
-        "{} {location} {}",
-        m.code.as_deref().unwrap_or("error"),
-        m.message
-    );
-    if let Some(span) = m
-        .spans
-        .iter()
-        .chain(m.children.iter().flat_map(|c| &c.spans))
-        .find(|s| {
-            s.suggestion_applicability.as_deref() == Some("MachineApplicable")
-                && s.suggested_replacement.is_some()
+fn machine_fix(m: &RustcMessage) -> Option<String> {
+    // Suggestions with several edits are atomic. Never print one component alone.
+    std::iter::once(&m.spans)
+        .chain(m.children.iter().map(|c| &c.spans))
+        .find_map(|spans| {
+            let edits: Vec<_> = spans
+                .iter()
+                .filter(|s| s.suggested_replacement.is_some())
+                .collect();
+            if edits.is_empty()
+                || edits
+                    .iter()
+                    .any(|s| s.suggestion_applicability.as_deref() != Some("MachineApplicable"))
+            {
+                return None;
+            }
+            let parts: Vec<_> = edits
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{:?} @{}..{}:{}",
+                        s.suggested_replacement.as_deref().unwrap_or(""),
+                        coordinate(s),
+                        s.line_end,
+                        s.column_end
+                    )
+                })
+                .collect();
+            Some(format!("fix: {}", parts.join(", ")))
         })
-    {
-        packet.push_str(&format!(
-            "\n{} → {:?}",
-            coordinate(span),
-            span.suggested_replacement.as_deref().unwrap_or("")
-        ));
-    } else if let Some(child) = m
-        .children
-        .iter()
-        .find(|c| c.level == "help" || c.level == "note")
-    {
-        packet.push_str(&format!("\n{}: {}", child.level, child.message));
+}
+
+fn compact_message(m: &RustcMessage) -> String {
+    if m.code.as_deref() == Some("E0599") && m.message.starts_with("no method named") {
+        let mut names = m.message.split('`').skip(1).step_by(2);
+        if let (Some(method), Some(ty)) = (names.next(), names.next()) {
+            return cap(&format!("no `{method}` on `{ty}`"), 180);
+        }
     }
-    packet
+    cap(&m.message, 180)
+}
+
+/// Lexemes use the benchmark's word-or-punctuation convention. The configured
+/// budget also retains the historic four-scalars-per-token ceiling.
+fn lexeme_starts(text: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut word = false;
+    text.char_indices().filter_map(move |(offset, c)| {
+        let next = c.is_alphanumeric() || c == '_';
+        let token = if next { !word } else { !c.is_whitespace() };
+        word = next;
+        token.then_some(offset)
+    })
+}
+fn budget_head(text: &str, chars: usize, lexemes: usize) -> String {
+    let head = cap(text, chars);
+    let limit = lexeme_starts(&head).nth(lexemes);
+    if let Some(offset) = limit {
+        head[..offset].trim_end().to_owned()
+    } else {
+        head
+    }
+}
+
+fn root_packet(m: &RustcMessage, capacity: usize, lexemes: usize, signatures: &[String]) -> String {
+    let borrow = format_borrow_packet(m);
+    let is_borrow = borrow.is_some();
+    let mut packet = borrow.unwrap_or_else(|| {
+        format!(
+            "{} {} {}",
+            m.code.as_deref().unwrap_or("error"),
+            primary(m).map(coordinate).unwrap_or_else(|| m.file.clone()),
+            compact_message(m)
+        )
+    });
+    if let Some(fix) = machine_fix(m) {
+        let fix_tokens = lexeme_starts(&fix).count();
+        if fix.chars().count() + 1 < capacity && fix_tokens < lexemes {
+            packet = budget_head(
+                &packet,
+                capacity - fix.chars().count() - 1,
+                lexemes - fix_tokens,
+            );
+            packet.push('\n');
+            packet.push_str(&fix);
+        }
+    }
+    for sig in signatures {
+        if packet.chars().count() + sig.chars().count() < capacity
+            && lexeme_starts(&packet).count() + lexeme_starts(sig).count() <= lexemes
+        {
+            packet.push('\n');
+            packet.push_str(sig);
+        }
+    }
+    if signatures.is_empty() && !packet.contains("\nfix:") && !is_borrow {
+        if let Some(child) = m
+            .children
+            .iter()
+            .find(|c| c.level == "note" || c.level == "help")
+        {
+            packet.push_str(&format!("\n{}: {}", child.level, child.message));
+        }
+    }
+    budget_head(&packet, capacity, lexemes)
 }
 
 fn unresolved(m: &RustcMessage) -> Option<&str> {
@@ -232,6 +299,7 @@ fn root_groups(errors: &[RustcMessage]) -> Vec<Vec<usize>> {
         }
     }
     link_enclosed_errors(errors, &mut parents);
+    link_file_causes(errors, &mut parents);
     let mut groups = BTreeMap::new();
     for i in 0..errors.len() {
         groups
@@ -248,6 +316,44 @@ fn root_groups(errors: &[RustcMessage]) -> Vec<Vec<usize>> {
             members
         })
         .collect()
+}
+
+/// Rustc emission order may differ from source order. Prefer the nearest
+/// preceding compatible root in the same compilation unit and file.
+fn link_file_causes(errors: &[RustcMessage], parents: &mut [usize]) {
+    let mut causes = BTreeMap::new();
+    for (i, m) in errors.iter().enumerate() {
+        let family = match m.code.as_deref() {
+            Some("E0433" | "E0432") => 0,
+            Some("E0308" | "E0560" | "E0061") => 1,
+            _ => continue,
+        };
+        causes
+            .entry((&m.package_id, &m.file, family))
+            .or_insert_with(BTreeMap::new)
+            .insert((m.line, m.col), i);
+    }
+    for (i, m) in errors.iter().enumerate() {
+        let family = match m.code.as_deref() {
+            Some("E0412" | "E0425" | "E0599") => 0,
+            Some("E0282" | "E0283") => 1,
+            _ => continue,
+        };
+        let Some(roots) = causes.get(&(&m.package_id, &m.file, family)) else {
+            continue;
+        };
+        if let Some((_, &j)) = roots.range(..(m.line, m.col)).next_back() {
+            let cause = root(parents, j);
+            if cause != j {
+                parents[j] = j;
+                parents[cause] = j;
+            }
+            let symptom = root(parents, i);
+            if let Some(link) = parents.get_mut(symptom) {
+                *link = j;
+            }
+        }
+    }
 }
 
 /// A parser or type diagnostic can mark a whole expression that generated
@@ -320,10 +426,16 @@ pub fn compress_errors(
     errors: &[RustcMessage],
     token_budget: impl Into<Option<usize>>,
 ) -> (String, CompressionStats) {
-    let capacity = token_budget
-        .into()
-        .unwrap_or(DEFAULT_TOKEN_BUDGET)
-        .saturating_mul(4);
+    compress_with_signatures(errors, token_budget, |_| Vec::new())
+}
+
+pub fn compress_with_signatures(
+    errors: &[RustcMessage],
+    token_budget: impl Into<Option<usize>>,
+    signatures: impl Fn(&RustcMessage) -> Vec<String>,
+) -> (String, CompressionStats) {
+    let tokens = token_budget.into().unwrap_or(DEFAULT_TOKEN_BUDGET);
+    let capacity = tokens.saturating_mul(4);
     let mut packets = Vec::new();
     for group in root_groups(errors) {
         let Some(first) = group.first().and_then(|i| errors.get(*i)) else {
@@ -331,18 +443,21 @@ pub fn compress_errors(
         };
         let hidden = group.len() - 1;
         let tail = if hidden > 0 {
-            format!("\n+{hidden} cascade errors hidden (pass --full to expand)")
+            format!("\n+{hidden} cascade errors hidden (--full)")
         } else {
             String::new()
         };
-        let tail = if tail.chars().count() + 12 > capacity {
-            String::new()
-        } else {
-            tail
-        };
-        let head = cap(
-            &root_packet(first),
+        let tail =
+            if tail.chars().count() + 12 > capacity || lexeme_starts(&tail).count() + 3 > tokens {
+                String::new()
+            } else {
+                tail
+            };
+        let head = root_packet(
+            first,
             capacity.saturating_sub(tail.chars().count()),
+            tokens.saturating_sub(lexeme_starts(&tail).count()),
+            &signatures(first),
         );
         packets.push(cap(&format!("{head}{tail}"), capacity));
     }
@@ -378,7 +493,7 @@ fn to_float(n: usize) -> f64 {
 }
 
 /// Bounded Levenshtein distance on Unicode scalars, with early row cutoff.
-fn distance(a: &str, b: &str) -> Option<usize> {
+pub(super) fn distance(a: &str, b: &str) -> Option<usize> {
     let b: Vec<_> = b.chars().collect();
     if a.chars().count().abs_diff(b.len()) > 2 {
         return None;
@@ -405,7 +520,7 @@ fn distance(a: &str, b: &str) -> Option<usize> {
     row.last().copied().filter(|n| *n <= 2)
 }
 
-fn declaration(tokens: &[Token], start: usize) -> Option<(&Token, usize)> {
+pub(super) fn declaration(tokens: &[Token], start: usize) -> Option<(&Token, usize)> {
     let mut i = start + 1;
     while let Some(t) = tokens.get(i) {
         if matches!(t.ident(), Some("async" | "unsafe" | "const" | "extern"))
@@ -423,10 +538,14 @@ fn declaration(tokens: &[Token], start: usize) -> Option<(&Token, usize)> {
         return None;
     }
     let name = tokens.get(i + 1)?;
+    Some((name, header_end(tokens, i + 2)?))
+}
+
+pub(super) fn header_end(tokens: &[Token], start: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for (j, t) in tokens.iter().enumerate().skip(i + 2) {
+    for (j, t) in tokens.iter().enumerate().skip(start) {
         match t.punct() {
-            Some('{' | ';') if depth == 0 => return Some((name, j)),
+            Some('{' | ';') if depth == 0 => return Some(j),
             Some('(' | '[' | '<' | '{') => depth += 1,
             Some('>')
                 if j.checked_sub(1)
@@ -481,6 +600,69 @@ pub fn lookup_symbol_signatures(symbol: &str, source_files: &[(String, String)])
     results
 }
 
+/// Rustc's type mismatch headline usually has no symbol. Its marked call and
+/// expected/found labels carry the lookup evidence instead.
+pub fn signature_query(m: &RustcMessage) -> Option<(String, Option<String>)> {
+    let mut quoted = m.message.split('`').skip(1).step_by(2);
+    match m.code.as_deref()? {
+        "E0599" => {
+            let name = quoted.next()?.into();
+            let receiver = quoted.next().and_then(|s| s.split('<').next());
+            Some((name, receiver.map(str::to_owned)))
+        }
+        "E0425" | "E0433" => {
+            let name = quoted.next()?;
+            let query = match quoted.next() {
+                Some(qualifier)
+                    if m.message.contains(" in crate `") || m.message.contains(" in `") =>
+                {
+                    format!("{qualifier}::{name}")
+                }
+                _ => name.into(),
+            };
+            Some((query, None))
+        }
+        "E0308" => {
+            let site = primary(m)?;
+            for span in m.spans.iter().filter(|s| {
+                s.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("arguments") || l.contains("function"))
+            }) {
+                let marked = excerpt(span);
+                if let Some(t) = lex(&marked).iter().rev().find_map(Token::ident) {
+                    return Some((t.into(), None));
+                }
+            }
+            let line = site.text.first()?;
+            let prefix: String = line
+                .chars()
+                .take(site.column_start.saturating_sub(1))
+                .collect();
+            let call = lex(&prefix);
+            if let Some(name) = call
+                .windows(2)
+                .rev()
+                .find(|pair| pair[1].is_punct('('))
+                .and_then(|pair| pair[0].ident())
+            {
+                return Some((name.into(), None));
+            }
+            let name = site
+                .label
+                .as_deref()?
+                .split('`')
+                .nth(1)?
+                .split('<')
+                .next()?
+                .rsplit("::")
+                .next()?;
+            Some((name.into(), None))
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -501,7 +683,7 @@ mod tests {
         generic.code = Some("E0308".into());
         assert!(compress_errors(&[generic], 160)
             .0
-            .contains("x.rs:7:3 → \"&x\""));
+            .contains("fix: \"&x\" @x.rs:7:3"));
     }
 
     #[test]
@@ -612,6 +794,20 @@ mod tests {
             compress_errors(&[], 160),
             (String::new(), CompressionStats::default())
         );
+    }
+
+    #[test]
+    fn dense_suggestions_are_never_partially_printed() {
+        let mut msg = example();
+        msg.code = Some("E0308".into());
+        msg.children[0].spans[0].suggested_replacement = Some("!".repeat(120));
+        for budget in [2, 10, 60, 160] {
+            let (packet, _) = compress_errors(std::slice::from_ref(&msg), budget);
+            assert!(lexeme_starts(&packet).count() <= budget);
+            if packet.contains("fix:") {
+                assert!(packet.contains(&"!".repeat(120)));
+            }
+        }
     }
 
     #[test]

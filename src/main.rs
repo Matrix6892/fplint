@@ -4,7 +4,6 @@ pub mod domain;
 mod events;
 mod git;
 use git::git_changes;
-mod signatures;
 mod verification;
 
 use domain::{
@@ -449,10 +448,129 @@ fn run_clippy(cli: &Config, manifest: Option<&Path>, r: &mut Report) -> Result<(
             })
             .collect();
         if !messages.is_empty() {
-            let (mut packet, _) = repair::compress_errors(&messages, r.token_budget);
-            signatures::enrich(&mut packet, &messages, manifest, r.token_budget.unwrap_or(160));
+            let index = resolved_symbols(&messages, manifest, &cli.cargo_args);
+            let (packet, _) = repair::compress_with_signatures(&messages, r.token_budget, |m| {
+                let (Some((query, receiver)), Some(symbols)) = (
+                    repair::signature_query(m),
+                    m.package_id.as_ref().and_then(|id| index.get(id)),
+                ) else {
+                    return Vec::new();
+                };
+                domain::sigindex::find_closest_signatures(&query, receiver.as_deref(), symbols, 2)
+                    .into_iter()
+                    .map(|s| s.render(cli.format == args::Format::Json))
+                    .collect()
+            });
             r.repair_packet = Some(packet);
         }
     }
     Ok(())
+}
+
+/// Metadata failures only remove optional evidence from an existing compiler error.
+fn resolved_symbols(
+    messages: &[repair::RustcMessage],
+    manifest: Option<&Path>,
+    args: &[String],
+) -> std::collections::BTreeMap<String, Vec<domain::sigindex::SymbolSig>> {
+    let mut indices = std::collections::BTreeMap::new();
+    let consumers: BTreeSet<_> = messages
+        .iter()
+        .filter(|m| repair::signature_query(m).is_some())
+        .filter_map(|m| m.package_id.as_ref())
+        .collect();
+    let Some(manifest) = manifest.filter(|_| !consumers.is_empty()) else {
+        return indices;
+    };
+    let mut cmd = Process::new("cargo");
+    cmd.args([
+        "metadata",
+        "--offline",
+        "--format-version",
+        "1",
+        "--manifest-path",
+    ])
+    .arg(manifest);
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--features" | "-F" => {
+                if let Some(val) = it.next() {
+                    cmd.arg(arg).arg(val);
+                }
+            }
+            "--no-default-features" | "--all-features" => {
+                cmd.arg(arg);
+            }
+            _ if arg.starts_with("--features=") || arg.starts_with("-F") => {
+                cmd.arg(arg);
+            }
+            _ => {}
+        }
+    }
+    let Ok(raw) = checked(&mut cmd) else {
+        return indices;
+    };
+    let Ok(graph) = metadata::signature_graph(&raw) else {
+        return indices;
+    };
+    for id in consumers {
+        let mut index = Vec::new();
+        let deps = graph.edges.get(id);
+        for pkg in &graph.crates {
+            let names = deps
+                .into_iter()
+                .flatten()
+                .filter(|(_, target)| target == &pkg.id)
+                .map(|(name, _)| name);
+            for name in names.chain((&pkg.id == id).then_some(&pkg.name)) {
+                index.extend(source_index(name, &pkg.entry));
+                let doc = graph.target.join("doc").join(format!("{}.json", pkg.name));
+                if graph.crates.iter().filter(|p| p.name == pkg.name).count() == 1 {
+                    if let Ok(raw) = fs::read_to_string(doc) {
+                        index.extend(domain::sigindex::versioned_rustdoc(
+                            name,
+                            &pkg.version,
+                            &raw,
+                        ));
+                    }
+                }
+            }
+        }
+        indices.insert(id.clone(), index);
+    }
+    indices
+}
+fn source_index(name: &str, entry: &Path) -> Vec<domain::sigindex::SymbolSig> {
+    let mut index = Vec::new();
+    let Some(root) = entry.parent() else {
+        return index;
+    };
+    let mut pending = vec![(String::new(), entry.to_owned())];
+    let mut seen = BTreeSet::new();
+    while let Some((module, path)) = pending.pop() {
+        let Ok(file) = path.canonicalize() else {
+            continue;
+        };
+        if !seen.insert(file) {
+            continue;
+        }
+
+        let Ok(src) = fs::read_to_string(path) else {
+            continue;
+        };
+        let (items, children) = domain::sigindex::index_module(name, &module, &src);
+        index.extend(items);
+        for child in children {
+            let stem = root.join(&child);
+            let flat = stem.with_extension("rs");
+            let nested = stem.join("mod.rs");
+            if flat.is_file() {
+                pending.push((child, flat));
+            } else if nested.is_file() {
+                pending.push((child, nested));
+            }
+        }
+    }
+    index
 }

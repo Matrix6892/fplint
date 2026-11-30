@@ -272,3 +272,106 @@ pub fn selected_roots(
         .join(", ");
     Ok(dirs)
 }
+
+/// Source and documentation identity come from one resolved Cargo package.
+pub struct SignatureCrate {
+    pub id: String,
+    pub version: String,
+    pub name: String,
+    pub entry: PathBuf,
+}
+pub struct SignatureGraph {
+    pub crates: Vec<SignatureCrate>,
+    pub target: PathBuf,
+    /// Rust-visible dependency names (including renames), keyed by consumer ID.
+    pub edges: std::collections::BTreeMap<String, Vec<(String, String)>>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignatureGraphError {
+    Json(json::JsonError),
+    Field(String),
+}
+impl From<String> for SignatureGraphError {
+    fn from(value: String) -> Self {
+        Self::Field(value)
+    }
+}
+pub fn signature_graph(raw: &str) -> Result<SignatureGraph, SignatureGraphError> {
+    let meta = json::parse(raw).map_err(SignatureGraphError::Json)?;
+    let target = text(&meta, "target_directory")?.into();
+    let mut crates = Vec::new();
+    for p in items(&meta, "packages")? {
+        let targets = items(p, "targets")?;
+        let library = targets.iter().find(|t| {
+            t.get("kind").is_some_and(|k| {
+                k.items().iter().any(|i| {
+                    matches!(
+                        i.text(),
+                        Some("lib" | "rlib" | "staticlib" | "dylib" | "cdylib" | "proc-macro")
+                    )
+                })
+            })
+        });
+        if let Some(t) = library.or_else(|| {
+            targets.iter().find(|t| {
+                t.get("kind")
+                    .is_some_and(|k| k.items().iter().any(|i| i.text() == Some("bin")))
+            })
+        }) {
+            crates.push(SignatureCrate {
+                id: text(p, "id")?.into(),
+                version: text(p, "version")?.into(),
+                name: text(t, "name")?.replace('-', "_"),
+                entry: text(t, "src_path")?.into(),
+            });
+        }
+    }
+    let mut edges = std::collections::BTreeMap::new();
+    let resolve = meta
+        .get("resolve")
+        .ok_or_else(|| "missing resolve graph".to_owned())?;
+    for node in items(resolve, "nodes")? {
+        let mut deps = Vec::new();
+        for dep in items(node, "deps")? {
+            deps.push((text(dep, "name")?.into(), text(dep, "pkg")?.into()));
+        }
+        edges.insert(text(node, "id")?.into(), deps);
+    }
+    Ok(SignatureGraph {
+        crates,
+        target,
+        edges,
+    })
+}
+
+#[cfg(test)]
+mod signature_tests {
+    use super::*;
+
+    #[test]
+    fn resolved_ids_separate_git_and_registry_versions_of_one_library() {
+        let graph = signature_graph(r#"{
+            "target_directory":"/build",
+            "packages":[
+              {"id":"git+file:///upstream#rev","version":"2.0.0","targets":[{"kind":["lib"],"name":"wire","src_path":"/checkout/custom/lib.rs"}]},
+              {"id":"registry+https://index#wire@1.0.0","version":"1.0.0","targets":[{"kind":["lib"],"name":"wire","src_path":"/cache/wire-1/src/lib.rs"}]}
+            ],
+            "resolve":{"nodes":[{"id":"app","deps":[{"name":"next","pkg":"git+file:///upstream#rev"},{"name":"old","pkg":"registry+https://index#wire@1.0.0"}]}]}}"#).unwrap();
+        let edges = &graph.edges["app"];
+        for (alias, id) in edges {
+            let pkg = graph.crates.iter().find(|p| &p.id == id).unwrap();
+            let (version, entry) = if alias == "next" {
+                ("2.0.0", "/checkout/custom/lib.rs")
+            } else {
+                ("1.0.0", "/cache/wire-1/src/lib.rs")
+            };
+            assert_eq!(pkg.version, version);
+            assert_eq!(pkg.entry, Path::new(entry));
+        }
+        assert_eq!(edges.len(), 2);
+        assert!(matches!(
+            signature_graph("{"),
+            Err(SignatureGraphError::Json(_))
+        ));
+    }
+}
