@@ -12,10 +12,6 @@ use std::{
 };
 
 struct Repo(PathBuf);
-#[expect(
-    clippy::disallowed_types,
-    reason = "each scenario owns the verifier budget from launch through exit; the contention scenario starts its two verifiers under one guard"
-)]
 static VERIFY: Mutex<()> = Mutex::new(());
 impl Drop for Repo {
     fn drop(&mut self) {

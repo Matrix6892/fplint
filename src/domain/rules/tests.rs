@@ -401,3 +401,67 @@ fn legacy_check_reports_lex_errors_without_clippy() {
         [(1, "syntax-error".into())]
     );
 }
+
+#[test]
+fn inherent_validators_emit_one_grouped_finding_per_struct_with_getter_hint() {
+    let src = "\
+pub struct Pose {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+impl Pose {
+    pub fn from_dto(raw: Raw) -> Result<Self, Err> { Ok(raw) }
+}
+";
+    let findings = check("src/a.rs", src, &options());
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].line, 1);
+    assert_eq!(findings[0].rule, "public-validated-field");
+    assert!(findings[0].hint.contains("3 публичных полей"), "{}", findings[0].hint);
+    assert!(findings[0].hint.contains("геттер"), "{}", findings[0].hint);
+}
+
+#[test]
+fn shared_state_bans_locks_in_pure_and_scopes_to_owners_in_shell() {
+    let pure_src = "use std::sync::Mutex;\npub fn f() { let _m = Mutex::new(1); }";
+    assert_eq!(
+        rules("src/domain/a.rs", pure_src),
+        [(2, "shared-state".into())]
+    );
+
+    let shell_src = "\
+use std::sync::{Arc, Mutex};
+struct Hub {
+    a: Mutex<u32>,
+    b: Mutex<u32>,
+}
+impl Hub {
+    fn new() -> Self {
+        Self { a: Mutex::new(0), b: Mutex::new(1) }
+    }
+    fn share(_m: Arc<Mutex<u32>>) {}
+}
+";
+    // Only 1 finding on `struct Hub` (not duplicated per field, Mutex::new, or fn parameter).
+    assert_eq!(rules("src/server.rs", shell_src), [(2, "shared-state".into())]);
+
+    let allowed = shell_src.replace(
+        "struct Hub {",
+        "// fplint: allow(shared-state): single lock guards Hub counters\nstruct Hub {",
+    );
+    assert!(rules("src/server.rs", &allowed).is_empty());
+
+    // Standalone Mutex::new in a file without an owning struct still fires.
+    let standalone = "use std::sync::Mutex;\nfn main() { let m = Mutex::new(1); drop(m); }";
+    assert_eq!(rules("src/main.rs", standalone), [(2, "shared-state".into())]);
+}
+
+#[test]
+fn silent_ok_discard_catches_let_underscore_ok_bypass() {
+    let bad = "fn f(rx: Rx) {\n    let _ = rx.recv().ok();\n}";
+    assert_eq!(rules("src/main.rs", bad), [(2, "silent-ok-discard".into())]);
+
+    let good = "fn f(rx: Rx) {\n    if let Some(v) = rx.recv().ok() { use_it(v); }\n    let _ = 1;\n}";
+    assert!(rules("src/main.rs", good).is_empty());
+}

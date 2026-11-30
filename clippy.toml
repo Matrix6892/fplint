@@ -1,10 +1,11 @@
-# fplint enables disallowed_types and disallowed_methods for its Clippy run.
+# fplint enables disallowed_types, disallowed_methods, and too_many_lines for its Clippy run.
+# Mutex/RwLock ownership is checked by fplint's structure-aware P5 `shared-state` rule
+# so lock invariants are documented once at the owning struct/static rather than repeated
+# on every constructor call, helper parameter, or unit test.
+too-many-lines-threshold = 120
+
 disallowed-types = [
     { path = "std::cell::RefCell", reason = "pass &mut State from the owner, or document the runtime borrow invariant" },
-    { path = "std::sync::Mutex", reason = "name the shared invariant and the complete critical section" },
-    { path = "std::sync::RwLock", reason = "name the snapshot readers observe and the writer that publishes it" },
-    { path = "parking_lot::Mutex", reason = "identify the owner and document lock order at the boundary" },
-    { path = "tokio::sync::Mutex", reason = "name the async owner and explain which operations may hold the guard across await" },
 ]
 
 disallowed-methods = [

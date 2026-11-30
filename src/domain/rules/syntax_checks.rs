@@ -184,3 +184,46 @@ fn close_level(counts: &mut Vec<usize>, ends_chain: bool) {
         reset_top(counts);
     }
 }
+
+/// P2 anti-cheat: detect `let _ = <expr>.ok();` silently discarding a `Result` error
+/// by converting it to non-`#[must_use]` `Option`.
+pub(crate) fn silent_ok_discard<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i + 3 < tokens.len() {
+        if tokens[i].is_ident("let")
+            && tokens[i + 1].is_ident("_")
+            && tokens[i + 2].is_punct('=')
+        {
+            let mut end = i + 3;
+            let mut depth = 0usize;
+            while end < tokens.len() {
+                match tokens[end].punct() {
+                    Some(';' ) if depth == 0 => break,
+                    Some('(' | '[' | '{') => depth += 1,
+                    Some(')' | ']' | '}') => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                end += 1;
+            }
+            if end >= i + 7
+                && tokens[end].is_punct(';')
+                && tokens[end - 4].is_punct('.')
+                && tokens[end - 3].is_ident("ok")
+                && tokens[end - 2].is_punct('(')
+                && tokens[end - 1].is_punct(')')
+            {
+                hits.push(Hit {
+                    line: tokens[i].line,
+                    rule: "silent-ok-discard",
+                    principle: Principle::P2,
+                    hint: "`.ok()` под `let _` молча скрывает ошибку `Result` → обработай ошибку или явно используй `#[expect(clippy::let_underscore_must_use, reason = \"…\")]`".into(),
+                });
+            }
+            i = end + 1;
+            continue;
+        }
+        i += 1;
+    }
+    hits
+}

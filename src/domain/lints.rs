@@ -11,7 +11,7 @@ const TABLE: &[(&str, Principle, &str)] = &[
     ("clippy::unwrap_used", Principle::P2, "путь ошибки не спроектирован → вариант ошибки и `?`"),
     ("clippy::expect_used", Principle::P2, "путь ошибки не спроектирован → вариант ошибки и `?`; если сбой невозможен — `#[expect(clippy::expect_used, reason = \"почему\")]`"),
     ("clippy::panic", Principle::P2, "паника вместо ошибки → верни `Err`"),
-    ("clippy::let_underscore_must_use", Principle::P2, "результат отброшен → обработай его или верни вызывающему"),
+    ("clippy::let_underscore_must_use", Principle::P2, "результат отброшен → обработай или верни; для намеренного сброса (Drop/shutdown) — `#[expect(clippy::let_underscore_must_use, reason = \"…\")]`, не пустой `if .is_err() {}` и не `.ok()`"),
     ("clippy::disallowed_methods", Principle::P2, ""),
     ("clippy::wildcard_enum_match_arm", Principle::P3, "`_` скрывает варианты → перечисли их"),
     ("clippy::struct_excessive_bools", Principle::P3, "набор флагов → enum состояний"),
@@ -23,7 +23,7 @@ const TABLE: &[(&str, Principle, &str)] = &[
     ("clippy::as_conversions", Principle::P4, "`as` молча меняет значение → `From` или `TryFrom`"),
     ("unsafe_code", Principle::P5, "`unsafe` → безопасная конструкция; иначе `#[expect(unsafe_code, reason = \"…\")]`"),
     ("clippy::disallowed_types", Principle::P5, ""),
-    ("clippy::too_many_lines", Principle::P7, "функция не читается целиком → выдели стадии с собственным контрактом"),
+    ("clippy::too_many_lines", Principle::P7, "функция слишком длинная → выдели осмысленные стадии с чистым возвращаемым типом (без `Result<Result<..>>` и раздувания аргументов)"),
     ("clippy::too_many_arguments", Principle::P7, "слишком много аргументов → собери связанные в доменный тип"),
     ("clippy::needless_late_init", Principle::P7, "переменная заполняется позже → пусть ветви возвращают значение"),
     ("clippy::allow_attributes_without_reason", Principle::Exception, "исключение без причины → добавь `reason = \"…\"`"),
@@ -235,10 +235,26 @@ fn read_spans(obj: &Json) -> Vec<Span> {
 /// другим текстом; если текст изменится, диагностика снова станет нарушением.
 const REQUIRED_WILDCARD: &str = "wildcard matches known variants";
 
+/// `TryFrom<f64> for f32` does not exist in Rust `std`; `as f32` is the sole
+/// standard IEEE-754 float-rounding operator (unlike integer or float-to-int truncation).
+const F64_TO_F32_CAST: &str = "casting `f64` to `f32`";
+
 /// `None` — диагностика по замыслу не является нарушением.
 pub fn classify(diagnostic: Diagnostic) -> Option<Classified> {
+    classify_for(diagnostic, super::config::Profile::Autoregressive)
+}
+
+/// Profile-aware classification: outside `strict`, `f64 as f32` rounding is exempted
+/// while integer and float-to-int truncations remain errors.
+pub fn classify_for(diagnostic: Diagnostic, profile: super::config::Profile) -> Option<Classified> {
     let code = diagnostic.code.clone().unwrap_or_default();
     if code == "clippy::wildcard_enum_match_arm" && diagnostic.message.starts_with(REQUIRED_WILDCARD) {
+        return None;
+    }
+    if code == "clippy::cast_possible_truncation"
+        && profile != super::config::Profile::Strict
+        && diagnostic.message.contains(F64_TO_F32_CAST)
+    {
         return None;
     }
     let known = TABLE.iter().find(|(lint, _, _)| *lint == code);
@@ -298,6 +314,14 @@ fn own_words(message: &str, notes: &[String]) -> String {
 }
 
 pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Option<bool>, bool), String> {
+    build_result_for(stdout, super::config::Profile::Autoregressive, r)
+}
+
+pub fn build_result_for(
+    stdout: &str,
+    profile: super::config::Profile,
+    r: &mut super::report::Report,
+) -> Result<(Option<bool>, bool), String> {
     let mut finished = None;
     let mut explained = false;
     for line in stdout.lines() {
@@ -318,7 +342,7 @@ pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Opti
             }
             CargoEvent::Diagnostic(d) => {
                 let denied = d.level == Level::Error;
-                match classify(*d) {
+                match classify_for(*d, profile) {
                     Some(Classified::Error(e)) => {
                         explained = true;
                         r.errors.push(e);
@@ -354,12 +378,29 @@ pub fn record_build(
     cause: &str,
     r: &mut super::report::Report,
 ) -> Result<(), String> {
+    record_build_for(
+        stdout,
+        exit_ok,
+        cause,
+        super::config::Profile::Autoregressive,
+        r,
+    )
+}
+
+pub fn record_build_for(
+    stdout: &[u8],
+    exit_ok: bool,
+    cause: &str,
+    profile: super::config::Profile,
+    r: &mut super::report::Report,
+) -> Result<(), String> {
     let c = &mut r.coverage;
     c.clippy_ran = true;
     c.clippy_exit_ok = exit_ok;
 
     let stdout = std::str::from_utf8(stdout).map_err(|e| format!("cargo clippy: {e}"))?;
-    let (finished, explained) = build_result(stdout, r).map_err(|e| format!("{e}: {}", cause))?;
+    let (finished, explained) =
+        build_result_for(stdout, profile, r).map_err(|e| format!("{e}: {}", cause))?;
     r.coverage.build_finished_ok = finished == Some(true);
     if finished.is_none() || ((!exit_ok || finished == Some(false)) && !explained) {
         return Err(format!(
@@ -483,5 +524,35 @@ mod tests {
         );
         assert_eq!(parse_cargo_line(&line("warning", "null", false)), None);
         assert_eq!(parse_cargo_line("warning: not json"), None);
+    }
+
+    #[test]
+    fn f64_to_f32_rounding_is_exempt_outside_strict_while_int_truncation_stays_error() {
+        use super::super::config::Profile;
+        let mut f64_cast = parse_cargo_line(&line(
+            "warning",
+            r#"{"code":"clippy::cast_possible_truncation"}"#,
+            true,
+        ))
+        .unwrap();
+        f64_cast.message = "casting `f64` to `f32` may truncate the value".to_string();
+        assert_eq!(classify_for(f64_cast.clone(), Profile::Autoregressive), None);
+        assert_eq!(classify_for(f64_cast.clone(), Profile::Standard), None);
+        assert!(matches!(
+            classify_for(f64_cast, Profile::Strict),
+            Some(Classified::Finding(_))
+        ));
+
+        let mut int_cast = parse_cargo_line(&line(
+            "warning",
+            r#"{"code":"clippy::cast_possible_truncation"}"#,
+            true,
+        ))
+        .unwrap();
+        int_cast.message = "casting `usize` to `u32` may truncate the value".to_string();
+        assert!(matches!(
+            classify_for(int_cast, Profile::Autoregressive),
+            Some(Classified::Finding(_))
+        ));
     }
 }

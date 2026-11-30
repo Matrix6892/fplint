@@ -44,6 +44,7 @@ pub struct PureConfig {
     pub forbidden_io_crates: Vec<String>,
 }
 
+// fplint: allow(public-validated-field): Settings fields are intentionally mutable after TOML parsing so CLI overrides can overlay them
 #[derive(Debug)]
 pub struct Settings {
     pub profile: Profile,
@@ -351,8 +352,6 @@ pub fn audit_clippy_toml(content: Option<&str>) -> Vec<DoctorIssue> {
     };
     let required = [
         ("disallowed-types", "std::cell::RefCell"),
-        ("disallowed-types", "std::sync::Mutex"),
-        ("disallowed-types", "std::sync::RwLock"),
         ("disallowed-methods", "core::result::Result::unwrap_or_default"),
     ];
     let mut issues = Vec::new();
@@ -382,10 +381,10 @@ mod tests {
         assert!(audit_clippy_toml(Some(CLIPPY_TOML_TEMPLATE)).is_empty());
         assert_eq!(
             audit_clippy_toml(Some(
-                "# std::cell::RefCell\ndisallowed-types=[{reason='std::sync::Mutex',path='x'}]"
+                "# std::cell::RefCell\ndisallowed-types=[{reason='std::cell::RefCell',path='x'}]"
             ))
             .len(),
-            4
+            2
         );
     }
     #[test]

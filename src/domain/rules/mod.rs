@@ -109,10 +109,13 @@ pub(crate) fn check_detailed_with_context(
     let mut allows = allow_directives(&comments);
     let obligations = syntax_checks::obligations_in(path, &tokens);
     let mut hits: Vec<Hit> = Vec::new();
+    let pure = is_pure_path(path, &options.pure_names);
     hits.extend(syntax_checks::struct_lifetimes(&tokens));
     hits.extend(syntax_checks::long_chains(&tokens, options.chain_limit));
+    hits.extend(syntax_checks::silent_ok_discard(&tokens));
     hits.extend(validation::serde_bypass(&tokens, extra_try_from));
-    if is_pure_path(path, &options.pure_names) {
+    hits.extend(effects::shared_state(&tokens, pure));
+    if pure {
         hits.extend(effects::pure_io(&tokens, &options.forbidden_io_crates));
     }
     hits.extend(extra_hits.iter().cloned());
@@ -127,9 +130,20 @@ pub(crate) fn check_detailed_with_context(
     let finding = |path: &str, line, principle, rule: &str, hint| {
         Finding::source(path, line, principle, rule, hint, &lines)
     };
+    let only_attrs_between = |from: usize, to: usize| -> bool {
+        if from >= to {
+            return from == to;
+        }
+        (from + 1..to).all(|ln| {
+            lines.get(ln - 1).is_some_and(|text| {
+                let t = text.trim();
+                t.starts_with("#[") || t.starts_with("///") || t.is_empty()
+            })
+        })
+    };
     for hit in hits {
         let directive = allows.iter_mut().rev().find(|a| {
-            a.has_reason && a.rule == hit.rule && (a.line == hit.line || a.line + 1 == hit.line)
+            a.has_reason && a.rule == hit.rule && only_attrs_between(a.line, hit.line)
         });
         if let Some(allow) = directive {
             allow.used = true;

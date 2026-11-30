@@ -562,7 +562,7 @@ fn check_sources(
         for (_, src) in &sources {
             let (tokens, _) =
                 rules::production_code(domain::lexer::lex_full(src).tokens, Vec::new());
-            all.extend(rules::validation::try_from_targets(&tokens));
+            all.extend(rules::validation::validated_targets(&tokens));
         }
         all.into_iter().collect()
     } else {
@@ -709,7 +709,13 @@ fn run_clippy(
         .args(lints::clippy_flags_for(settings))
         .output()
         .map_err(|e| format!("cargo clippy: {e}"))?;
-    lints::record_build(&output.stdout, output.status.success(), &failure(&output), r)?;
+    lints::record_build_for(
+        &output.stdout,
+        output.status.success(),
+        &failure(&output),
+        settings.profile,
+        r,
+    )?;
     if !cli.flags.contains(&Flag::Full) && !r.errors.is_empty() {
         let stdout = std::str::from_utf8(&output.stdout).map_err(|e| e.to_string())?;
         let messages: Vec<_> = stdout

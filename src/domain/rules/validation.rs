@@ -1,9 +1,21 @@
 //! P3: invariant protection checks (`serde-bypass`, `public-validated-field`).
-//! Supports cross-file `TryFrom` target aggregation and skips infallible projections.
+//! Supports cross-file `TryFrom` and inherent validator aggregation (`from_dto`,
+//! `try_new`, `parse`, `validate`), skips infallible projections, and emits one
+//! grouped finding per struct with read-only getter guidance.
 
 use super::{is_path_sep, matching_close, Hit};
 use crate::domain::{lexer::Token, report::Principle};
 use std::collections::BTreeSet;
+
+const VALIDATOR_METHODS: &[&str] = &["from_dto", "try_new", "parse", "validate"];
+
+/// Имена типов с fallible-валидацией: `impl TryFrom<…> for T` и inherent-валидаторы
+/// (`from_dto`, `try_new`, `parse`, `validate`), возвращающие `Result<…>`.
+pub(crate) fn validated_targets<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<String> {
+    let mut targets: BTreeSet<String> = try_from_targets(tokens).into_iter().collect();
+    targets.extend(inherent_validated_targets(tokens));
+    targets.into_iter().collect()
+}
 
 /// Имена типов, для которых в файле есть fallible `impl TryFrom<…> for Имя`.
 pub(crate) fn try_from_targets<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<String> {
@@ -37,6 +49,106 @@ pub(crate) fn try_from_targets<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<String
         }
     }
     targets
+}
+
+/// Inherent `impl Type { fn from_dto/try_new/parse/validate(...) -> Result<...> }`.
+fn inherent_validated_targets<S: AsRef<str>>(tokens: &[Token<S>]) -> Vec<String> {
+    let mut targets = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        if !token.is_ident("impl") {
+            continue;
+        }
+        let mut cursor = index + 1;
+        if tokens.get(cursor).is_some_and(|t| t.is_punct('<')) {
+            cursor = matching_close(tokens, cursor) + 1;
+        }
+        let mut type_name = None;
+        let mut is_trait_impl = false;
+        while let Some(t) = tokens.get(cursor) {
+            if t.is_ident("for") {
+                is_trait_impl = true;
+                break;
+            }
+            if t.is_ident("where") || t.is_punct('{') || t.is_punct(';') {
+                break;
+            }
+            if t.is_punct('<') {
+                cursor = matching_close(tokens, cursor) + 1;
+                continue;
+            }
+            if let Some(id) = t.ident() {
+                type_name = Some(id);
+            }
+            cursor += 1;
+        }
+        if is_trait_impl {
+            continue;
+        }
+        while let Some(t) = tokens.get(cursor) {
+            if t.is_punct('{') || t.is_punct(';') {
+                break;
+            }
+            if matches!(t.punct(), Some('<' | '(' | '[')) {
+                cursor = matching_close(tokens, cursor);
+            }
+            cursor += 1;
+        }
+        if let Some(name) = type_name {
+            if tokens.get(cursor).is_some_and(|t| t.is_punct('{'))
+                && impl_has_fallible_validator(tokens, cursor)
+            {
+                targets.push(name.to_owned());
+            }
+        }
+    }
+    targets
+}
+
+fn impl_has_fallible_validator<S: AsRef<str>>(tokens: &[Token<S>], open_brace: usize) -> bool {
+    let end = matching_close(tokens, open_brace);
+    let mut i = open_brace + 1;
+    while i < end {
+        if tokens[i].is_punct('{') {
+            i = matching_close(tokens, i) + 1;
+            continue;
+        }
+        if tokens[i].is_ident("fn") {
+            let is_validator = tokens
+                .get(i + 1)
+                .and_then(Token::ident)
+                .is_some_and(|method| VALIDATOR_METHODS.contains(&method));
+            if is_validator {
+                let mut cursor = i + 2;
+                if tokens.get(cursor).is_some_and(|t| t.is_punct('<')) {
+                    cursor = matching_close(tokens, cursor) + 1;
+                }
+                if tokens.get(cursor).is_some_and(|t| t.is_punct('(')) {
+                    cursor = matching_close(tokens, cursor) + 1;
+                }
+                if tokens.get(cursor).is_some_and(|t| t.is_punct('-'))
+                    && tokens.get(cursor + 1).is_some_and(|t| t.is_punct('>'))
+                {
+                    let mut ret = cursor + 2;
+                    let mut saw_result = false;
+                    let mut saw_infallible = false;
+                    while ret < end && !matches!(tokens[ret].punct(), Some('{' | ';')) {
+                        if tokens[ret].is_ident("Result") {
+                            saw_result = true;
+                        }
+                        if tokens[ret].is_ident("Infallible") {
+                            saw_infallible = true;
+                        }
+                        ret += 1;
+                    }
+                    if saw_result && !saw_infallible {
+                        return true;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Exempt `impl TryFrom<...> for T { type Error = ...::Infallible; }` projections.
@@ -79,13 +191,13 @@ pub(crate) fn serde_bypass<S: AsRef<str>>(
     tokens: &[Token<S>],
     extra_targets: &[String],
 ) -> Vec<Hit> {
-    let mut checked: BTreeSet<String> = try_from_targets(tokens).into_iter().collect();
+    let mut checked: BTreeSet<String> = validated_targets(tokens).into_iter().collect();
     checked.extend(extra_targets.iter().cloned());
     if checked.is_empty() {
         return Vec::new();
     }
     let mut fields = Vec::new();
-    for (i, _) in tokens
+    for (i, struct_tok) in tokens
         .iter()
         .enumerate()
         .filter(|(_, t)| t.is_ident("struct"))
@@ -97,16 +209,31 @@ pub(crate) fn serde_bypass<S: AsRef<str>>(
         else {
             continue;
         };
-        for f in public_fields(tokens, i + 2) {
-            fields.push(Hit {
-                line: f.line,
-                rule: "public-validated-field",
-                principle: Principle::P3,
-                hint: format!(
-                    "публичное поле позволяет создать {name} в обход TryFrom → закрой поле"
-                ),
-            });
+        let exposed = public_fields(tokens, i + 2);
+        if exposed.is_empty() {
+            continue;
         }
+        let preview: Vec<&str> = exposed.iter().take(4).map(|(_, n)| n.as_str()).collect();
+        let suffix = if exposed.len() > 4 { ", …" } else { "" };
+        let hint = if exposed.len() == 1 {
+            format!(
+                "публичное поле `{}` позволяет создать/изменить {name} в обход валидации → закрой поле (`pub(crate)`/private) и добавь read-only геттер",
+                preview[0]
+            )
+        } else {
+            format!(
+                "в {name} открыто {} публичных полей ({}{}) в обход валидации → закрой поля (`pub(crate)`/private) и добавь read-only геттеры",
+                exposed.len(),
+                preview.join(", "),
+                suffix
+            )
+        };
+        fields.push(Hit {
+            line: struct_tok.line,
+            rule: "public-validated-field",
+            principle: Principle::P3,
+            hint,
+        });
     }
     derived_without_try_from(tokens)
         .into_iter()
@@ -116,7 +243,7 @@ pub(crate) fn serde_bypass<S: AsRef<str>>(
             rule: "serde-bypass",
             principle: Principle::P3,
             hint: format!(
-                "`Deserialize` создаёт `{name}` в обход `TryFrom` → `#[serde(try_from = \"…\")]`"
+                "`Deserialize` создаёт `{name}` в обход валидации → `#[serde(try_from = \"…\")]`"
             ),
         })
         .chain(fields)
@@ -124,7 +251,7 @@ pub(crate) fn serde_bypass<S: AsRef<str>>(
 }
 
 /// Inspect the visibility token at the start of each field, after attributes.
-fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<&Token<S>> {
+fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<(usize, String)> {
     if tokens.get(at).is_some_and(|t| t.is_punct('<')) {
         at = matching_close(tokens, at) + 1;
     }
@@ -139,6 +266,7 @@ fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<&Toke
             at += 1;
         }
     }
+    let is_tuple = tokens.get(at).is_some_and(|t| t.is_punct('('));
     if !tokens
         .get(at)
         .is_some_and(|t| matches!(t.punct(), Some('{' | '(')))
@@ -148,6 +276,7 @@ fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<&Toke
     let end = matching_close(tokens, at);
     at += 1;
     let mut start = true;
+    let mut field_index = 0usize;
     let mut found = Vec::new();
     while at < end {
         let Some(t) = tokens.get(at) else {
@@ -164,10 +293,24 @@ fn public_fields<S: AsRef<str>>(tokens: &[Token<S>], mut at: usize) -> Vec<&Toke
                     .is_some_and(|v| matches!(v.ident(), Some("crate" | "self" | "in" | "super")))
                 && !is_path_sep(tokens, at + 3);
             if !restricted {
-                found.push(t);
+                let label = if is_tuple {
+                    format!(".{field_index}")
+                } else {
+                    tokens
+                        .get(at + 1)
+                        .and_then(Token::ident)
+                        .unwrap_or("field")
+                        .to_owned()
+                };
+                found.push((t.line, label));
             }
         }
-        start = t.is_punct(',');
+        if t.is_punct(',') {
+            start = true;
+            field_index += 1;
+        } else {
+            start = false;
+        }
         if matches!(t.punct(), Some('<' | '(' | '[' | '{')) {
             at = matching_close(tokens, at);
         }

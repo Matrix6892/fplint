@@ -9,6 +9,8 @@ const IO_STD_MODULES: &[&str] = &["fs", "net", "env", "process"];
 const CLOCKS: &[&str] = &["SystemTime", "Instant", "Utc", "Local", "OffsetDateTime"];
 const CLOCK_METHODS: &[&str] = &["now", "now_utc", "now_local", "today", "today_utc"];
 const PRINT_MACROS: &[&str] = &["println", "eprintln", "print", "eprint", "dbg"];
+const SHELL_LOCK_TYPES: &[&str] = &["Mutex", "RwLock"];
+const PURE_INTERIOR_TYPES: &[&str] = &["Mutex", "RwLock", "RefCell", "Cell"];
 
 #[derive(Debug, Clone)]
 pub(crate) struct UseAlias {
@@ -306,4 +308,162 @@ fn member_effect_name(module: &str, name: Option<&str>) -> bool {
         "thread" => name == Some("sleep"),
         _ => IO_STD_MODULES.contains(&module),
     }
+}
+
+/// P5 structure-aware shared mutable state check (`shared-state`):
+/// - In pure paths, any `Mutex` / `RwLock` / `RefCell` / `Cell` usage is an error.
+/// - In shell paths, flags `Mutex`/`RwLock` once at each owning `struct`/`enum`/`static`
+///   (or at `Mutex::new`/`RwLock::new` only if the file has no owning struct/static),
+///   avoiding repetitive noise on constructors, helper parameters, and tests.
+pub(crate) fn shared_state<S: AsRef<str>>(tokens: &[Token<S>], is_pure: bool) -> Vec<Hit> {
+    let (_, use_spans) = collect_use_aliases(tokens);
+    if is_pure {
+        return pure_shared_state(tokens, &use_spans);
+    }
+    let (mut hits, has_owner_decl) = shell_owner_locks(tokens);
+    if !has_owner_decl {
+        hits.extend(standalone_lock_constructors(tokens, &use_spans));
+    }
+    hits
+}
+
+fn pure_shared_state<S: AsRef<str>>(tokens: &[Token<S>], use_spans: &[Range<usize>]) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        if use_spans.iter().any(|r| r.contains(&i)) {
+            continue;
+        }
+        if let Some(name) = token.ident() {
+            if PURE_INTERIOR_TYPES.contains(&name)
+                && !tokens.get(i.wrapping_sub(1)).is_some_and(|p| p.is_punct('.'))
+            {
+                hits.push(Hit {
+                    line: token.line,
+                    rule: "shared-state",
+                    principle: Principle::P5,
+                    hint: format!(
+                        "`{name}` в чистом ядре нарушает чистоту → передавай `&mut State` снаружи"
+                    ),
+                });
+            }
+        }
+    }
+    hits
+}
+
+fn shell_owner_locks<S: AsRef<str>>(tokens: &[Token<S>]) -> (Vec<Hit>, bool) {
+    let mut hits = Vec::new();
+    let mut has_owner_decl = false;
+    let mut i = 0;
+    while i < tokens.len() {
+        let token = &tokens[i];
+        if token.is_ident("struct") || token.is_ident("enum") {
+            let name = tokens
+                .get(i + 1)
+                .and_then(Token::ident)
+                .unwrap_or("<anon>");
+            let mut cursor = i + 2;
+            while let Some(t) = tokens.get(cursor) {
+                if matches!(t.punct(), Some('{' | '(' | ';')) {
+                    break;
+                }
+                if matches!(t.punct(), Some('<' | '[')) {
+                    cursor = matching_close(tokens, cursor);
+                }
+                cursor += 1;
+            }
+            if tokens
+                .get(cursor)
+                .is_some_and(|open| matches!(open.punct(), Some('{' | '(')))
+            {
+                let end = matching_close(tokens, cursor);
+                if let Some(lock_ty) = tokens[cursor + 1..end]
+                    .iter()
+                    .find_map(|t| t.ident().filter(|id| SHELL_LOCK_TYPES.contains(id)))
+                {
+                    has_owner_decl = true;
+                    hits.push(Hit {
+                        line: token.line,
+                        rule: "shared-state",
+                        principle: Principle::P5,
+                        hint: format!(
+                            "`{lock_ty}` в `{name}` → опиши инвариант и критическую секцию через `// fplint: allow(shared-state): …`"
+                        ),
+                    });
+                }
+                i = end + 1;
+                continue;
+            }
+        } else if token.is_ident("static") {
+            let name = tokens
+                .get(i + 1)
+                .and_then(|t| {
+                    if t.is_ident("mut") {
+                        tokens.get(i + 2).and_then(Token::ident)
+                    } else {
+                        t.ident()
+                    }
+                })
+                .unwrap_or("<static>");
+            let mut cursor = i + 1;
+            let mut lock_ty = None;
+            while let Some(t) = tokens.get(cursor) {
+                if t.is_punct(';') {
+                    break;
+                }
+                if lock_ty.is_none() {
+                    if let Some(id) = t.ident().filter(|id| SHELL_LOCK_TYPES.contains(id)) {
+                        lock_ty = Some(id);
+                    }
+                }
+                if matches!(t.punct(), Some('{' | '(' | '[')) {
+                    cursor = matching_close(tokens, cursor);
+                }
+                cursor += 1;
+            }
+            if let Some(lock_ty) = lock_ty {
+                has_owner_decl = true;
+                hits.push(Hit {
+                    line: token.line,
+                    rule: "shared-state",
+                    principle: Principle::P5,
+                    hint: format!(
+                        "глобальный `{lock_ty}` в `static {name}` → опиши владельца и порядок блокировок через `// fplint: allow(shared-state): …`"
+                    ),
+                });
+            }
+            i = cursor + 1;
+            continue;
+        }
+        i += 1;
+    }
+    (hits, has_owner_decl)
+}
+
+fn standalone_lock_constructors<S: AsRef<str>>(
+    tokens: &[Token<S>],
+    use_spans: &[Range<usize>],
+) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    for (idx, token) in tokens.iter().enumerate() {
+        if use_spans.iter().any(|r| r.contains(&idx)) {
+            continue;
+        }
+        if let Some(lock_ty) = token.ident().filter(|id| SHELL_LOCK_TYPES.contains(id)) {
+            if is_path_sep(tokens, idx + 1)
+                && tokens.get(idx + 3).is_some_and(|t| t.is_ident("new"))
+                && tokens.get(idx + 4).is_some_and(|t| t.is_punct('('))
+            {
+                hits.push(Hit {
+                    line: token.line,
+                    rule: "shared-state",
+                    principle: Principle::P5,
+                    hint: format!(
+                        "`{lock_ty}::new` → вынеси в тип-владелец или опиши инвариант через `// fplint: allow(shared-state): …`"
+                    ),
+                });
+            }
+        }
+    }
+    hits
 }
