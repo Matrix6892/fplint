@@ -14,3 +14,4 @@ pub mod metadata;
 pub mod repair;
 pub mod mutate;
 pub mod telemetry;
+pub mod seal;

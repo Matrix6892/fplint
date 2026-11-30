@@ -58,6 +58,8 @@ fn encode(e: &TelemetryEvent) -> Result<String, String> {
         ("seq", e.seq.to_string()),
         ("mode", quote(mode)),
         ("duration_ms", e.duration_ms.to_string()),
+        ("backtrack_tokens", e.backtrack_tokens.to_string()),
+        ("reopened_signatures", e.reopened_signatures.to_string()),
         ("files_scanned", e.files_scanned.to_string()),
         ("cargo_status", quote(&e.cargo_status)),
         ("complete", e.complete.to_string()),
@@ -103,6 +105,12 @@ fn numeric<T: std::str::FromStr>(j: &Json, k: &str) -> Result<T, String> {
         }
     }
     Err(format!("invalid {k}"))
+}
+fn optional_count(j: &Json, k: &str) -> Result<usize, String> {
+    match j.get(k) {
+        Some(_) => numeric(j, k),
+        None => Ok(0),
+    }
 }
 fn list(j: &Json) -> Result<&[Json], String> {
     match j {
@@ -170,6 +178,8 @@ fn decode(line: &str) -> Result<TelemetryEvent, String> {
         seq: numeric(&j, "seq")?,
         mode,
         duration_ms: numeric(&j, "duration_ms")?,
+        backtrack_tokens: optional_count(&j, "backtrack_tokens")?,
+        reopened_signatures: optional_count(&j, "reopened_signatures")?,
         files_scanned: numeric(&j, "files_scanned")?,
         cargo_status: string(&j, "cargo_status")?,
         complete: *complete,

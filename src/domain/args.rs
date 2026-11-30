@@ -9,6 +9,19 @@ pub enum Action {
     Init,
     Verify,
     Stats(String),
+    Seal(SealAction),
+    Obligations,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum SealAction {
+    Update,
+    Check,
+    Reopen(Box<ReopenRequest>),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReopenRequest {
+    pub name: String,
+    pub reason: String,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Format {
@@ -39,6 +52,8 @@ fplint — clippy и собственные правила, одна строк�
   --telemetry PATH         записать отчёт JSONL
   --full | --explain-config
   init --force   перезаписать конфигурацию
+  seal [paths…] | seal --check | seal --reopen NAME --reason WHY
+  obligations [paths…] [--format compact|json]
   verify --mutate
   -h, --help     эта справка
 
@@ -80,11 +95,52 @@ pub enum Command {
     Help,
 }
 
+fn seal_action(
+    rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>,
+) -> Result<SealAction, String> {
+    let mut name = None;
+    let mut reason = None;
+    while let Some(flag) = rest.peek().map(|s| s.as_str()) {
+        match flag {
+            "--check" if name.is_none() && reason.is_none() => {
+                rest.next();
+                return Ok(SealAction::Check);
+            }
+            "--reopen" if name.is_none() => {
+                rest.next();
+                name = rest.next().cloned();
+            }
+            "--reason" if reason.is_none() => {
+                rest.next();
+                reason = rest.next().cloned();
+            }
+            _ => break,
+        }
+        if rest.peek().is_none() && (name.is_none() || reason.is_none()) {
+            return Err("expected seal --reopen NAME --reason WHY".into());
+        }
+    }
+    match (name, reason) {
+        (None, None) => Ok(SealAction::Update),
+        (Some(name), Some(reason)) if !name.trim().is_empty() && !reason.trim().is_empty() => {
+            Ok(SealAction::Reopen(Box::new(ReopenRequest { name, reason })))
+        }
+        _ => Err("expected seal --reopen NAME --reason WHY".into()),
+    }
+}
 fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Result<Action, String> {
     Ok(match rest.peek().map(|s| s.as_str()) {
         Some("check") => {
             rest.next();
             Action::Check
+        }
+        Some("seal") => {
+            rest.next();
+            Action::Seal(seal_action(rest)?)
+        }
+        Some("obligations") => {
+            rest.next();
+            Action::Obligations
         }
         Some("doctor") => {
             rest.next();
@@ -100,7 +156,11 @@ fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Resul
         }
         Some("stats") => {
             rest.next();
-            Action::Stats(rest.next().ok_or("stats requires a telemetry file")?.clone())
+            Action::Stats(
+                rest.next()
+                    .ok_or("stats requires a telemetry file")?
+                    .clone(),
+            )
         }
         _ => Action::Check,
     })
@@ -167,7 +227,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
 
-    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify) {
+    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify | Action::Seal(SealAction::Update) | Action::Obligations) {
         return Err("unexpected path after subcommand".into());
     }
     if !paths.is_empty() {

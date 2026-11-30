@@ -340,7 +340,7 @@ fn requires_test(predicate: &[Token]) -> bool {
 }
 
 /// Remove test items and quoted macro input together with their suppressions.
-fn production_code(
+pub(crate) fn production_code(
     mut tokens: Vec<Token>,
     mut comments: Vec<Comment>,
 ) -> (Vec<Token>, Vec<Comment>) {

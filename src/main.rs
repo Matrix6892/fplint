@@ -1,4 +1,5 @@
 //! Filesystem and subprocess boundary for the verification oracle.
+mod contracts;
 pub mod domain;
 mod events;
 mod git;
@@ -50,16 +51,29 @@ fn run(cli: &Config) -> ExitCode {
             }
         };
     }
+    if matches!(cli.action, Action::Seal(_) | Action::Obligations) {
+        return match contracts::command(cli) {
+            Ok((message, code)) => {
+                println!("{message}");
+                ExitCode::from(code)
+            }
+            Err(e) => {
+                eprintln!("fplint: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let start = std::time::Instant::now();
     let mut r = Report::default();
-    if let Err(problem) = execute(cli, &mut r) {
+    let mut snapshots = Vec::new();
+    if let Err(problem) = execute(cli, &mut r, &mut snapshots) {
         r.tool_problems.push(problem);
     }
     report::deduplicate(&mut r);
     let full = cli.flags.contains(&Flag::Full);
     let mut output = report::rendered(&mut r, &cli.format, full);
     if let Some(path) = &cli.telemetry {
-        if let Err(error) = events::append(path, cli, &r, start.elapsed()) {
+        if let Err(error) = events::append(path, cli, &r, start.elapsed(), &snapshots) {
             r.tool_problems.push(error);
             output = report::rendered(&mut r, &cli.format, full);
         }
@@ -90,7 +104,11 @@ fn settings(root: &Path, cli: &Config) -> Result<Settings, String> {
     cli.settings(optional_text(&path)?.as_deref(), &path)
 }
 
-fn execute(cli: &Config, r: &mut Report) -> Result<(), String> {
+fn execute(
+    cli: &Config,
+    r: &mut Report,
+    snapshots: &mut Vec<(String, String)>,
+) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let selection = Selection::from_args(&cli.cargo_args)?;
     let local_file_check = cli.action == Action::Check
@@ -109,9 +127,8 @@ fn execute(cli: &Config, r: &mut Report) -> Result<(), String> {
         .as_ref()
         .map(|m| m.workspace_root.as_path())
         .or_else(|| {
-            local_file_check
-                .then(|| cwd.ancestors().find(|p| p.join("fplint.toml").is_file()))
-                .flatten()
+            cwd.ancestors().find(|p| (local_file_check && p.join("fplint.toml").is_file())
+                || (cli.action == Action::Check && p.join(".fplint-seal.json").is_file()))
         })
         .unwrap_or(&cwd);
     if cli.action == Action::Init {
@@ -141,7 +158,10 @@ fn execute(cli: &Config, r: &mut Report) -> Result<(), String> {
         } else {
             None
         };
-        scan(cli, &cwd, &dirs, boundary, &s, r)?;
+        scan(cli, &cwd, &dirs, boundary, &s, r, snapshots)?;
+        if cli.action == Action::Check {
+            contracts::automatic(root, &s, r, cli)?;
+        }
         if cli.action == Action::Verify {
             verification::run(cli, root, &cwd, r)?;
         } else if cli.run_clippy {
@@ -217,7 +237,8 @@ fn init(root: &Path, force: bool) -> Result<(), String> {
             continue;
         }
         let temp = root.join(format!(".{name}.{}.tmp", std::process::id()));
-        let mut file = fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        let mut file =
+            fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
         let install = file.write_all(content.as_bytes()).and_then(|()| {
             if force {
                 return fs::rename(&temp, &path);
@@ -233,6 +254,17 @@ fn init(root: &Path, force: bool) -> Result<(), String> {
         install.map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
+}
+fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let mut file = fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| fs::rename(&temp, path));
+    if result.is_err() {
+        fs::remove_file(&temp).map_err(|e| e.to_string())?;
+    }
+    result.map_err(|e| format!("{}: {e}", path.display()))
 }
 fn doctor(root: &Path, r: &mut Report) -> Result<(), String> {
     for (tool, args) in [
@@ -260,10 +292,15 @@ fn scan(
     meta: Option<&WorkspaceMeta>,
     settings: &Settings,
     r: &mut Report,
+    snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
     let roots = cli.scan_roots(cwd, dirs, r);
     let config_root = meta.map(|m| m.workspace_root.as_path()).unwrap_or(cwd);
-    let excluded: Vec<_> = settings.exclude.iter().map(|p| config_root.join(p)).collect();
+    let excluded: Vec<_> = settings
+        .exclude
+        .iter()
+        .map(|p| config_root.join(p))
+        .collect();
     let changed = git_changes(cli, &roots, dirs, meta, &excluded, r)?;
     let mut files = BTreeSet::new();
     let mut visited = BTreeSet::new();
@@ -288,6 +325,7 @@ fn scan(
             },
             &mut files,
             &mut visited,
+            false,
         ) {
             r.tool_problems.push(e);
         }
@@ -327,6 +365,9 @@ fn scan(
                         .or_insert_with(|| (1..=src.lines().count()).collect());
                 }
                 r.coverage.files_scanned += 1;
+                if cli.telemetry.is_some() {
+                    snapshots.push((name.into(), src));
+                }
             }
             Err(e) => r.tool_problems.push(e),
         }
@@ -341,11 +382,15 @@ fn collect_files(
     excluded: &[PathBuf],
     files: &mut BTreeSet<PathBuf>,
     visited: &mut BTreeSet<PathBuf>,
+    with_tests: bool,
 ) -> Result<(), String> {
     let mut pending = vec![root.to_owned()];
     while let Some(path) = pending.pop() {
         let path = canonical(&path)?;
-        if excluded.iter().any(|p| path.starts_with(p)) || meta.is_some_and(|m| !m.in_scope(&path, dirs)) {
+        if with_tests && !path.starts_with(root) {continue;}
+        if excluded.iter().any(|p| path.starts_with(p))
+            || meta.is_some_and(|m| !m.in_scope(&path, dirs))
+        {
             continue;
         }
         let ty = fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -368,7 +413,9 @@ fn collect_files(
                 let entry = entry.map_err(|e| format!("{}: {e}", path.display()))?;
                 let name = entry.file_name();
                 let s = name.to_str().ok_or("non-UTF8 directory entry")?;
-                if !s.starts_with('.') && !matches!(s, "target" | "tests" | "benches" | "examples") {
+                if !s.starts_with('.')
+                    && s != "target" && (with_tests || !matches!(s, "tests"|"benches"|"examples"))
+                {
                     pending.push(entry.path());
                 }
             }

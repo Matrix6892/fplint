@@ -23,6 +23,8 @@ pub struct TelemetryEvent {
     pub seq: u64,
     pub mode: Mode,
     pub duration_ms: u64,
+    pub backtrack_tokens: usize,
+    pub reopened_signatures: usize,
     pub files_scanned: usize,
     pub cargo_status: String,
     pub complete: bool,
@@ -55,6 +57,10 @@ pub struct RuleScore {
 }
 #[derive(Default, Debug)]
 pub struct TelemetryScorecard {
+    pub mean_backtrack_tokens: f64,
+    pub max_backtrack_tokens: usize,
+    pub p90_backtrack_tokens: usize,
+    pub reopened_signatures: usize,
     pub per_rule: BTreeMap<String, RuleScore>,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -176,6 +182,52 @@ pub fn compute_backtrack_depth(prev_src: &str, next_src: &str) -> BacktrackMetri
         backtrack_tokens: frontier - prefix,
         reopened_pub_signature: reopened,
     }
+}
+#[derive(Default, Debug)]
+pub struct BacktrackSummary {
+    pub total_backtrack_tokens: usize,
+    pub max_backtrack_tokens: usize,
+    pub reopened_pub_signatures: usize,
+    pub per_file: BTreeMap<String, BacktrackMetrics>,
+}
+pub fn enrich_backtrack(
+    prev_snapshots: &[(String, String)],
+    curr_snapshots: &[(String, String)],
+) -> BacktrackSummary {
+    let mut summary = BacktrackSummary::default();
+    let mut files = BTreeMap::new();
+    for (file, src) in prev_snapshots {
+        files.insert(file, (src.as_str(), ""));
+    }
+    for (file, src) in curr_snapshots {
+        files.entry(file).or_insert(("", "")).1 = src;
+    }
+    for (file, (before, after)) in files {
+        let mut depth = compute_backtrack_depth(before, after);
+        let mut reopened = 0;
+        if depth.backtrack_tokens != 0 {
+            let previous = super::seal::extract_contracts(file, before);
+            let current = super::seal::extract_contracts(file, after);
+            let mut counts = BTreeMap::new();
+            for c in &current {
+                *counts.entry((c.key(), &c.signature)).or_insert(0usize) += 1;
+            }
+            for c in &previous {
+                let n = counts.entry((c.key(), &c.signature)).or_default();
+                if *n == 0 {
+                    reopened += 1;
+                } else {
+                    *n -= 1;
+                }
+            }
+        }
+        depth.reopened_pub_signature = reopened != 0;
+        summary.reopened_pub_signatures += reopened;
+        summary.total_backtrack_tokens += depth.backtrack_tokens;
+        summary.max_backtrack_tokens = summary.max_backtrack_tokens.max(depth.backtrack_tokens);
+        summary.per_file.insert(file.clone(), depth);
+    }
+    summary
 }
 fn usable(e: &TelemetryEvent) -> bool {
     e.complete
@@ -324,10 +376,21 @@ pub fn analyze_telemetry(events: &[TelemetryEvent]) -> TelemetryScorecard {
         card: TelemetryScorecard::default(),
         samples: BTreeMap::new(),
     };
+    let mut depths = Vec::new();
     for session in sessions.values_mut() {
         session.sort_by_key(|e| e.seq);
         session.dedup_by(|a, b| a.seq == b.seq && a.run_id == b.run_id);
+        for e in session.iter() {
+            depths.push(e.backtrack_tokens);
+            a.card.reopened_signatures += e.reopened_signatures;
+        }
         a.session(session);
+    }
+    if !depths.is_empty() {
+        a.card.mean_backtrack_tokens =
+            depths.iter().copied().map(count).sum::<f64>() / count(depths.len());
+        a.card.max_backtrack_tokens = depths.iter().copied().max().unwrap_or(0);
+        a.card.p90_backtrack_tokens = percentile(&mut depths, 90);
     }
     a.finish()
 }
@@ -350,6 +413,11 @@ pub fn render_scorecard(card: &TelemetryScorecard) -> String {
             r.compression_ratio
         ));
     }
+    lines.push(format!(
+        "Backtrack Depth (mean / max / p90): {:.1} / {} / {} tokens",
+        card.mean_backtrack_tokens, card.max_backtrack_tokens, card.p90_backtrack_tokens
+    ));
+    lines.push(format!("Reopened Contracts: {}", card.reopened_signatures));
     lines.join("\n")
 }
 #[cfg(test)]
@@ -370,6 +438,8 @@ mod episodes {
             seq,
             mode: Mode::Full,
             duration_ms: seq * 10,
+            backtrack_tokens: 0,
+            reopened_signatures: 0,
             files_scanned: 2,
             cargo_status: "ok".into(),
             complete: true,
@@ -391,6 +461,11 @@ mod episodes {
         let text = write_jsonl(&events).unwrap();
         assert_eq!(text.lines().count(), 2);
         assert_eq!(read_jsonl(&text).unwrap(), events);
+        let legacy = text
+            .replace("\"backtrack_tokens\":0,", "")
+            .replace("\"reopened_signatures\":0,", "");
+        assert_ne!(legacy, text);
+        assert_eq!(read_jsonl(&legacy).unwrap(), events);
         for bad in [
             text.replace("telemetry-v1", "telemetry-v2"),
             text.replace("\"full\"", "false"),
@@ -455,5 +530,32 @@ mod episodes {
             (s.suppressed, s.fixed_1shot, s.observed_episodes),
             (1, 0, 1)
         );
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    #[test]
+    fn summary_counts_each_signature_and_file_depth() {
+        let before = vec![
+            ("a.rs".into(), "pub type A=u8; pub fn b(){}".into()),
+            ("b.rs".into(), "pub struct S;".into()),
+        ];
+        let after = vec![
+            ("a.rs".into(), "pub type A=u16; pub fn b(x:A){}".into()),
+            ("c.rs".into(), "pub enum C {}".into()),
+        ];
+        let summary = enrich_backtrack(&before, &after);
+        assert_eq!(summary.reopened_pub_signatures, 3);
+        assert_eq!(
+            summary.max_backtrack_tokens,
+            summary.per_file["a.rs"].backtrack_tokens
+        );
+        assert_eq!(
+            summary.total_backtrack_tokens,
+            summary.max_backtrack_tokens + summary.per_file["b.rs"].backtrack_tokens
+        );
+        assert_eq!(summary.per_file["c.rs"].backtrack_tokens, 0);
     }
 }
