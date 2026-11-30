@@ -1,5 +1,6 @@
 //! Filesystem and subprocess boundary for the verification oracle.
 mod contracts;
+mod context_cmd;
 pub mod domain;
 mod events;
 mod git;
@@ -39,6 +40,9 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Config) -> ExitCode {
+    if matches!(cli.action, Action::Map | Action::Context(_)) {
+        return context_cmd::run(cli);
+    }
     if let Action::Stats(path) = &cli.action {
         return match events::stats(path) {
             Ok(text) => {

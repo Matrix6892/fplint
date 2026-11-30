@@ -11,6 +11,8 @@ pub enum Action {
     Stats(String),
     Seal(SealAction),
     Obligations,
+    Map,
+    Context(String),
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum SealAction {
@@ -53,6 +55,8 @@ fplint — clippy и собственные правила, одна строк�
   --full | --explain-config
   init --force   перезаписать конфигурацию
   seal [paths…] | seal --check | seal --reopen NAME --reason WHY
+  map [paths…] [--format compact|json]
+  context FILE:LINE [--budget N] [--format compact|json]
   obligations [paths…] [--format compact|json]
   verify [--mutate] [--counterfactual] [--jobs N]
   -h, --help     эта справка
@@ -92,6 +96,7 @@ pub struct Config {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+#[expect(clippy::large_enum_variant, reason = "the CLI constructs one command per process and owns its configuration inline")]
 pub enum Command {
     Run(Config),
     Help,
@@ -132,6 +137,14 @@ fn seal_action(
 }
 fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Result<Action, String> {
     Ok(match rest.peek().map(|s| s.as_str()) {
+        Some("map") => {
+            rest.next();
+            Action::Map
+        }
+        Some("context") => {
+            rest.next();
+            Action::Context(rest.next().ok_or("context requires FILE:LINE")?.clone())
+        }
         Some("check") => {
             rest.next();
             Action::Check
@@ -236,7 +249,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
 
-    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify | Action::Seal(SealAction::Update) | Action::Obligations) {
+    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify | Action::Seal(SealAction::Update) | Action::Obligations | Action::Map) {
         return Err("unexpected path after subcommand".into());
     }
     if !paths.is_empty() {

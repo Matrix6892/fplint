@@ -175,7 +175,7 @@ pub fn command(cli: &Config) -> Result<(String, u8), String> {
         | Action::Init
         | Action::Verify
         | Action::Stats(_)
-        | Action::Obligations => return Err("expected seal action".into()),
+        | Action::Map | Action::Context(_) | Action::Obligations => return Err("expected seal action".into()),
     }
     manifest.items.sort_by(|a, b| a.key().cmp(&b.key()));
     crate::atomic_write(&root.join(MANIFEST), &manifest.to_json())?;
