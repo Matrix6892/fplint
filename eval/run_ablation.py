@@ -227,11 +227,20 @@ def ratio(num, den):
     return num / den if den else None
 
 
+NON_CLIPPY_RULES = {
+    "pure-io", "serde-bypass", "public-validated-field", "struct-lifetime",
+    "long-chain", "allow", "unused-allow", "syntax-error",
+    "pure-crate-dependency", "reopen", "failed-to-fail-on-base", "survived-mutant",
+}
+
+
 def summarize(rule, trials):
+    needs_clippy = rule not in NON_CLIPPY_RULES
     positives = [(case, results) for case, results in trials
                  if case.group in ("dev", "blind") and case.rule == rule]
     benign = [(case, results) for case, results in trials
-              if case.group in ("dev", "blind") and case.rule is None and rule not in case.allowed]
+              if case.group in ("dev", "blind") and case.rule is None and rule not in case.allowed
+              and (not needs_clippy or "--no-clippy" not in case.args)]
     refs = [(case, results) for case, results in trials if case.group == "reference"]
     defects = [(case, results) for case, results in trials if case.group == "defect" and case.rule == rule]
     modes = {}
@@ -252,10 +261,18 @@ def summarize(rule, trials):
     adverse = [case.name for case, rows in benign + refs
                if hits(case, rows["error"], rule)
                and rows["error"]["exit"] == 1 and rows["advice"]["exit"] == 0]
+    has_controls = bool(positives or defects)
     known_signal = bool(error["tp"] or error["defects_detected"])
-    if not known_signal:
+    if not has_controls:
+        if error["fp"] or error["ref_friction"] or baseline["ref_friction"]:
+            verdict = "PRUNE_CANDIDATE"
+            reason = "Measured clean-case friction with zero positive controls in this sample"
+        else:
+            verdict = "UNTESTED"
+            reason = "No positive control cases in this sample"
+    elif not known_signal:
         verdict = "PRUNE_CANDIDATE"
-        reason = "No labeled detection in this sample"
+        reason = "Positive controls exist, but rule produced zero detections"
     elif rule in MANDATORY:
         verdict = "KEEP_ERROR"
         reason = "Protected gate fired on its positive control; policy toggles are ignored"

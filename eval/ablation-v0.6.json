@@ -38,7 +38,7 @@
     "ab_suite/tasks/t12_config_error_taxonomy/src/lib.rs": "86192115494cc5918d9cba62c2688035cdda59890d1e8736ed6bae5f3ed043dd",
     "ab_suite/tasks/t1_order_fsm/Cargo.lock": "830724eeec37bae34003d4db159458aea7fe31227404834a2f1dfb8a96fdc028",
     "ab_suite/tasks/t1_order_fsm/Cargo.toml": "04fdafb9baa202a12498cec2bd2a30353d8a929a291e2b8786acd45db9b81d0e",
-    "ab_suite/tasks/t1_order_fsm/PROMPT.md": "6242d2d93bebd8351c161fb392bb84f8e0f2f726e32a0c0ae1704e4b5b806b96",
+    "ab_suite/tasks/t1_order_fsm/PROMPT.md": "8630b8dec1243c2d7a89959793815094822107af780cda8b7cbff4d08fcf140d",
     "ab_suite/tasks/t1_order_fsm/src/lib.rs": "0c585c4915f08e13c7307f71e976fb72af613e29fead51408fb9c350b2f91fb6",
     "ab_suite/tasks/t2_batch_writer/Cargo.lock": "af39f691487002d3e9cbde6f6ddd4467afa1a3ce08e636219975901b7b6e0640",
     "ab_suite/tasks/t2_batch_writer/Cargo.toml": "31482667615b635bfa49944f58ba6ef22c4ef09aac43fba41c0b519696c8fb71",
@@ -124,7 +124,7 @@
     "corpus/rules/wildcard_enum_match_arm_tp.rs": "d8620c2b58b1a85b6b18167fc1bfdfb494c35dcbc77cea4c8d8befb951755c06",
     "corpus/rules/zero_copy_view_benign.rs": "53d3210e60ab00cd818f23bb85187381a8195ea81ed1f82e687a654fd61e1c27",
     "manifest.json": "0987202f17492181a597bf7d6ddae35d393bf236a896c68bdfb02bd729016b6b",
-    "run_ablation.py": "f94f93b76071e1a421aa27f70d55035b727fbb3020c830bbe64eedf4a8e024b4",
+    "run_ablation.py": "a4e2af417b00848637e6875ad6996078888f23a2d062250eb3e6597a30404491",
     "run_bench.py": "1f5fac359a410c1b84fe4bb6f809adbbdff1c2535046d35f9f55680920684002"
   },
   "case_counts": {
@@ -135,7 +135,8 @@
   },
   "verdict_counts": {
     "KEEP_ERROR": 17,
-    "PRUNE_CANDIDATE": 12
+    "UNTESTED": 11,
+    "PRUNE_CANDIDATE": 1
   },
   "rules": [
     {
@@ -236,7 +237,7 @@
         "blind/domain/interactive.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.008,
+      "latency_ms_delta": 0.007,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -314,7 +315,7 @@
         "blind/phase.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.027,
+      "latency_ms_delta": 0.001,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -387,7 +388,7 @@
         "blind/token.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.013,
+      "latency_ms_delta": -0.009,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -397,7 +398,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 1,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 1,
       "metrics": {
         "baseline": {
@@ -464,7 +465,7 @@
         "defect/t10_owned_ring_buffer/as_conversions"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.011,
+      "latency_ms_delta": -0.023,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -474,7 +475,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 1,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 1,
       "metrics": {
         "baseline": {
@@ -541,7 +542,7 @@
         "defect/t10_owned_ring_buffer/disallowed_types"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.044,
+      "latency_ms_delta": 0.021,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -551,7 +552,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 1,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 1,
       "metrics": {
         "baseline": {
@@ -618,7 +619,7 @@
         "defect/t9_sealed_api_refactor/unwrap_used"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.071,
+      "latency_ms_delta": -0.009,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -628,7 +629,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 1,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 1,
       "metrics": {
         "baseline": {
@@ -695,7 +696,7 @@
         "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.031,
+      "latency_ms_delta": 0.003,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -763,7 +764,7 @@
         "dev/domain/allow_no_reason_tp.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.004,
+      "latency_ms_delta": -0.028,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -773,7 +774,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 1,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -831,7 +832,7 @@
         "blind/exceptions.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.011,
+      "latency_ms_delta": -0.007,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -899,7 +900,7 @@
         "dev/long_chain_tp.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.007,
+      "latency_ms_delta": -0.043,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -967,7 +968,7 @@
         "blind/domain/credits.rs"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.001,
+      "latency_ms_delta": -0.007,
       "evidence_source": "corpus",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -977,7 +978,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 1,
       "metrics": {
         "baseline": {
@@ -1035,7 +1036,7 @@
         "defect/t12_config_error_taxonomy/disallowed_methods"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.029,
+      "latency_ms_delta": 0.013,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -1103,7 +1104,7 @@
         "defect/pure-crate-dependency"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.012,
+      "latency_ms_delta": -0.022,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -1171,7 +1172,7 @@
         "defect/t9_sealed_api_refactor/reopen"
       ],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.033,
+      "latency_ms_delta": -0.0,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
@@ -1181,7 +1182,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1229,10 +1230,10 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.015,
+      "latency_ms_delta": -0.012,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "failed-to-fail-on-base",
@@ -1295,7 +1296,7 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.014,
+      "latency_ms_delta": 0.006,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
@@ -1305,7 +1306,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1353,17 +1354,17 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.016,
+      "latency_ms_delta": -0.011,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "let_underscore_must_use",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1411,17 +1412,75 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.001,
+      "latency_ms_delta": 0.02,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "needless_late_init",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.004,
+      "evidence_source": "unlabeled",
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
+    },
+    {
+      "rule": "panic",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1471,73 +1530,15 @@
       "clean_error_blocks": [],
       "latency_ms_delta": -0.017,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
-    },
-    {
-      "rule": "panic",
-      "configurable": true,
-      "cases": 65,
-      "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
-      "defect_positive_cases": 0,
-      "metrics": {
-        "baseline": {
-          "tp": [],
-          "fp": [],
-          "ref_friction": [],
-          "defects_detected": [],
-          "precision": null,
-          "recall": null,
-          "fpr": 0.0
-        },
-        "off": {
-          "tp": [],
-          "fp": [],
-          "ref_friction": [],
-          "defects_detected": [],
-          "precision": null,
-          "recall": null,
-          "fpr": 0.0
-        },
-        "error": {
-          "tp": [],
-          "fp": [],
-          "ref_friction": [],
-          "defects_detected": [],
-          "precision": null,
-          "recall": null,
-          "fpr": 0.0
-        },
-        "advice": {
-          "tp": [],
-          "fp": [],
-          "ref_friction": [],
-          "defects_detected": [],
-          "precision": null,
-          "recall": null,
-          "fpr": 0.0
-        }
-      },
-      "corpus_tp_lost_when_off": 0,
-      "corpus_tp_lost_cases": [],
-      "corpus_fp_on_benign": 0,
-      "ref_friction": 0,
-      "marginal_defect_lift": 0,
-      "marginal_defect_cases": [],
-      "unique_error_blocks": [],
-      "clean_error_blocks": [],
-      "latency_ms_delta": -0.055,
-      "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "struct_excessive_bools",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1585,10 +1586,10 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.009,
+      "latency_ms_delta": -0.022,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "survived-mutant",
@@ -1651,7 +1652,7 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.005,
+      "latency_ms_delta": -0.008,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
@@ -1717,7 +1718,7 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.025,
+      "latency_ms_delta": 0.019,
       "evidence_source": "defect_control",
       "verdict": "KEEP_ERROR",
       "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
@@ -1727,7 +1728,7 @@
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1775,17 +1776,17 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.011,
+      "latency_ms_delta": 0.007,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "too_many_arguments",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1833,17 +1834,17 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.052,
+      "latency_ms_delta": -0.003,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "too_many_lines",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1891,17 +1892,17 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.008,
+      "latency_ms_delta": 0.013,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "unimplemented",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -1949,17 +1950,17 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": -0.011,
+      "latency_ms_delta": -0.034,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "unsafe_code",
       "configurable": true,
       "cases": 65,
       "corpus_positive_cases": 0,
-      "corpus_benign_cases": 22,
+      "corpus_benign_cases": 4,
       "defect_positive_cases": 0,
       "metrics": {
         "baseline": {
@@ -2007,10 +2008,10 @@
       "marginal_defect_cases": [],
       "unique_error_blocks": [],
       "clean_error_blocks": [],
-      "latency_ms_delta": 0.0,
+      "latency_ms_delta": -0.0,
       "evidence_source": "unlabeled",
-      "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict": "UNTESTED",
+      "verdict_reason": "No positive control cases in this sample"
     },
     {
       "rule": "struct-lifetime",
@@ -2077,11 +2078,11 @@
         "reference/t3_zerocopy_parser",
         "reference/t11_csv_zero_alloc_scan"
       ],
-      "latency_ms_delta": 0.003,
+      "latency_ms_delta": -0.006,
       "evidence_source": "unlabeled",
       "verdict": "PRUNE_CANDIDATE",
-      "verdict_reason": "No labeled detection in this sample"
+      "verdict_reason": "Measured clean-case friction with zero positive controls in this sample"
     }
   ],
-  "markdown": "| Rule | Corpus TP lost off | Benign corpus FP | Reference friction | Defects lost off | Median baseline − off ms | Rule Survival Verdict |\n|---|---:|---:|---:|---:|---:|---|\n| `pure-io` | 8 | 0 | 0 | 0 | +0.008 | KEEP_ERROR |\n| `serde-bypass` | 3 | 0 | 0 | 0 | -0.027 | KEEP_ERROR |\n| `public-validated-field` | 2 | 0 | 0 | 0 | -0.013 | KEEP_ERROR |\n| `as_conversions` | 1 | 0 | 0 | 1 | +0.011 | KEEP_ERROR |\n| `disallowed_types` | 1 | 0 | 0 | 1 | -0.044 | KEEP_ERROR |\n| `unwrap_used` | 1 | 0 | 0 | 1 | -0.071 | KEEP_ERROR |\n| `wildcard_enum_match_arm` | 1 | 0 | 0 | 1 | +0.031 | KEEP_ERROR |\n| `allow` | 1 | 0 | 0 | 0 | -0.004 | KEEP_ERROR |\n| `allow_attributes_without_reason` | 1 | 0 | 0 | 0 | -0.011 | KEEP_ERROR |\n| `long-chain` | 1 | 0 | 0 | 0 | +0.007 | KEEP_ERROR |\n| `unused-allow` | 1 | 0 | 0 | 0 | +0.001 | KEEP_ERROR |\n| `disallowed_methods` | 0 | 0 | 0 | 1 | +0.029 | KEEP_ERROR |\n| `pure-crate-dependency` | 0 | 0 | 0 | 1 | -0.012 | KEEP_ERROR |\n| `reopen` | 0 | 0 | 0 | 1 | +0.033 | KEEP_ERROR |\n| `expect_used` | 0 | 0 | 0 | 0 | +0.015 | PRUNE_CANDIDATE |\n| `failed-to-fail-on-base` | 0 | 0 | 0 | 0 | +0.014 | KEEP_ERROR |\n| `fn_params_excessive_bools` | 0 | 0 | 0 | 0 | -0.016 | PRUNE_CANDIDATE |\n| `let_underscore_must_use` | 0 | 0 | 0 | 0 | +0.001 | PRUNE_CANDIDATE |\n| `needless_late_init` | 0 | 0 | 0 | 0 | -0.017 | PRUNE_CANDIDATE |\n| `panic` | 0 | 0 | 0 | 0 | -0.055 | PRUNE_CANDIDATE |\n| `struct_excessive_bools` | 0 | 0 | 0 | 0 | +0.009 | PRUNE_CANDIDATE |\n| `survived-mutant` | 0 | 0 | 0 | 0 | -0.005 | KEEP_ERROR |\n| `syntax-error` | 0 | 0 | 0 | 0 | -0.025 | KEEP_ERROR |\n| `todo` | 0 | 0 | 0 | 0 | +0.011 | PRUNE_CANDIDATE |\n| `too_many_arguments` | 0 | 0 | 0 | 0 | +0.052 | PRUNE_CANDIDATE |\n| `too_many_lines` | 0 | 0 | 0 | 0 | -0.008 | PRUNE_CANDIDATE |\n| `unimplemented` | 0 | 0 | 0 | 0 | -0.011 | PRUNE_CANDIDATE |\n| `unsafe_code` | 0 | 0 | 0 | 0 | +0.000 | PRUNE_CANDIDATE |\n| `struct-lifetime` | 0 | 0 | 2 | 0 | +0.003 | PRUNE_CANDIDATE |"
+  "markdown": "| Rule | Corpus TP lost off | Benign corpus FP | Reference friction | Defects lost off | Median baseline − off ms | Rule Survival Verdict |\n|---|---:|---:|---:|---:|---:|---|\n| `pure-io` | 8 | 0 | 0 | 0 | +0.007 | KEEP_ERROR |\n| `serde-bypass` | 3 | 0 | 0 | 0 | +0.001 | KEEP_ERROR |\n| `public-validated-field` | 2 | 0 | 0 | 0 | -0.009 | KEEP_ERROR |\n| `as_conversions` | 1 | 0 | 0 | 1 | -0.023 | KEEP_ERROR |\n| `disallowed_types` | 1 | 0 | 0 | 1 | +0.021 | KEEP_ERROR |\n| `unwrap_used` | 1 | 0 | 0 | 1 | -0.009 | KEEP_ERROR |\n| `wildcard_enum_match_arm` | 1 | 0 | 0 | 1 | +0.003 | KEEP_ERROR |\n| `allow` | 1 | 0 | 0 | 0 | -0.028 | KEEP_ERROR |\n| `allow_attributes_without_reason` | 1 | 0 | 0 | 0 | -0.007 | KEEP_ERROR |\n| `long-chain` | 1 | 0 | 0 | 0 | -0.043 | KEEP_ERROR |\n| `unused-allow` | 1 | 0 | 0 | 0 | -0.007 | KEEP_ERROR |\n| `disallowed_methods` | 0 | 0 | 0 | 1 | +0.013 | KEEP_ERROR |\n| `pure-crate-dependency` | 0 | 0 | 0 | 1 | -0.022 | KEEP_ERROR |\n| `reopen` | 0 | 0 | 0 | 1 | -0.000 | KEEP_ERROR |\n| `expect_used` | 0 | 0 | 0 | 0 | -0.012 | UNTESTED |\n| `failed-to-fail-on-base` | 0 | 0 | 0 | 0 | +0.006 | KEEP_ERROR |\n| `fn_params_excessive_bools` | 0 | 0 | 0 | 0 | -0.011 | UNTESTED |\n| `let_underscore_must_use` | 0 | 0 | 0 | 0 | +0.020 | UNTESTED |\n| `needless_late_init` | 0 | 0 | 0 | 0 | -0.004 | UNTESTED |\n| `panic` | 0 | 0 | 0 | 0 | -0.017 | UNTESTED |\n| `struct_excessive_bools` | 0 | 0 | 0 | 0 | -0.022 | UNTESTED |\n| `survived-mutant` | 0 | 0 | 0 | 0 | -0.008 | KEEP_ERROR |\n| `syntax-error` | 0 | 0 | 0 | 0 | +0.019 | KEEP_ERROR |\n| `todo` | 0 | 0 | 0 | 0 | +0.007 | UNTESTED |\n| `too_many_arguments` | 0 | 0 | 0 | 0 | -0.003 | UNTESTED |\n| `too_many_lines` | 0 | 0 | 0 | 0 | +0.013 | UNTESTED |\n| `unimplemented` | 0 | 0 | 0 | 0 | -0.034 | UNTESTED |\n| `unsafe_code` | 0 | 0 | 0 | 0 | -0.000 | UNTESTED |\n| `struct-lifetime` | 0 | 0 | 2 | 0 | -0.006 | PRUNE_CANDIDATE |"
 }

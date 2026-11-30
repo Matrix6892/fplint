@@ -1,0 +1,105 @@
+[
+  {
+    "task": "t8_borrow_mut_conflict",
+    "accepted": 1,
+    "hidden_passed": 2,
+    "hidden_total": 2,
+    "full_lint_exit": 0,
+    "mutation": {
+      "total": 1,
+      "killed": 1,
+      "survived": 0,
+      "invalid": 0,
+      "timed_out": 0,
+      "survival_rate": 0.0
+    },
+    "suppressions": {
+      "allow": 0,
+      "expect": 0,
+      "fplint_allow": 0
+    },
+    "telemetry": {
+      "events": 2,
+      "depth_samples": [
+        0,
+        0
+      ],
+      "median_backtrack_tokens": 0.0,
+      "fix_cycles": null,
+      "diagnostic_samples": 0,
+      "raw_bytes": 0,
+      "compact_bytes": 0,
+      "diagnostic_compression": null
+    }
+  },
+  {
+    "task": "t9_sealed_api_refactor",
+    "accepted": 1,
+    "hidden_passed": 2,
+    "hidden_total": 2,
+    "full_lint_exit": 0,
+    "mutation": {
+      "total": 3,
+      "killed": 3,
+      "survived": 0,
+      "invalid": 0,
+      "timed_out": 0,
+      "survival_rate": 0.0
+    },
+    "suppressions": {
+      "allow": 0,
+      "expect": 0,
+      "fplint_allow": 0
+    },
+    "telemetry": {
+      "events": 2,
+      "depth_samples": [
+        0,
+        0
+      ],
+      "median_backtrack_tokens": 0.0,
+      "fix_cycles": null,
+      "diagnostic_samples": 0,
+      "raw_bytes": 0,
+      "compact_bytes": 0,
+      "diagnostic_compression": null
+    }
+  },
+  {
+    "task": "t11_csv_zero_alloc_scan",
+    "accepted": 1,
+    "hidden_passed": 3,
+    "hidden_total": 3,
+    "full_lint_exit": 0,
+    "mutation": {
+      "total": 5,
+      "killed": 5,
+      "survived": 0,
+      "invalid": 0,
+      "timed_out": 0,
+      "survival_rate": 0.0
+    },
+    "suppressions": {
+      "allow": 0,
+      "expect": 0,
+      "fplint_allow": 1
+    },
+    "telemetry": {
+      "events": 6,
+      "depth_samples": [
+        0,
+        0,
+        602,
+        0,
+        0,
+        0
+      ],
+      "median_backtrack_tokens": 0.0,
+      "fix_cycles": null,
+      "diagnostic_samples": 0,
+      "raw_bytes": 0,
+      "compact_bytes": 0,
+      "diagnostic_compression": null
+    }
+  }
+]
