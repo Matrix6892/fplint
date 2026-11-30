@@ -1,0 +1,438 @@
+{
+  "v0.1": {
+    "counts": {
+      "TP": 1,
+      "FP": 5,
+      "FN": 7,
+      "TN": 3
+    },
+    "precision": 0.16666666666666666,
+    "recall": 0.125,
+    "FPR": 0.625,
+    "cases": [
+      {
+        "file": "domain/retry.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "domain/balance.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "phase.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "token.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "exceptions.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/lib.rs:1 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nsrc/lib.rs:3 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 2 (\u0438\u0441\u043a\u043b\u00d72)\n"
+      },
+      {
+        "file": "domain/report.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "domain/credits.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "domain/interactive.rs",
+        "classification": "FN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "domain/endpoint.rs",
+        "classification": "FP",
+        "exit": 1,
+        "output": "src/domain/endpoint.rs:1 P6 pure-io: `std::net` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\n"
+      },
+      {
+        "file": "domain/deadline.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "cache.rs",
+        "classification": "FP",
+        "exit": 1,
+        "output": "src/cache.rs:1 P5 struct-lifetime: \u0442\u0438\u043f \u0445\u0440\u0430\u043d\u0438\u0442 \u0437\u0430\u0438\u043c\u0441\u0442\u0432\u043e\u0432\u0430\u043d\u0438\u0435 \u2192 \u0445\u0440\u0430\u043d\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 \u0432\u043e \u0432\u043b\u0430\u0434\u0435\u043d\u0438\u0438 (`String`, \u0430 \u043d\u0435 `&str`)\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P5\u00d71)\n"
+      },
+      {
+        "file": "domain/unix_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      },
+      {
+        "file": "domain/data_probe.rs",
+        "classification": "FP",
+        "exit": 1,
+        "output": "src/domain/data_probe.rs:3 P6 pure-io: `std::fs` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\n"
+      },
+      {
+        "file": "domain/parametrized.rs",
+        "classification": "FP",
+        "exit": 1,
+        "output": "src/domain/parametrized.rs:2 P6 pure-io: `std::fs` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\n"
+      },
+      {
+        "file": "domain/grammar.rs",
+        "classification": "FP",
+        "exit": 1,
+        "output": "src/domain/grammar.rs:1 P6 pure-io: `std::fs` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\n"
+      },
+      {
+        "file": "wire.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\n"
+      }
+    ]
+  },
+  "v0.2": {
+    "counts": {
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "FPR": 0.0,
+    "cases": [
+      {
+        "file": "domain/retry.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/retry.rs:2 P6 pure-io: `std::thread` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/retry.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/balance.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/balance.rs:2 P6 pure-io: `dbg!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/balance.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "phase.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/phase.rs:2 P3 serde-bypass: `Deserialize` \u0441\u043e\u0437\u0434\u0430\u0451\u0442 `Phase` \u0432 \u043e\u0431\u0445\u043e\u0434 `TryFrom` \u2192 `#[serde(try_from = \"\u2026\")]`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/phase.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "token.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/token.rs:2 P3 public-validated-field: \u043f\u0443\u0431\u043b\u0438\u0447\u043d\u043e\u0435 \u043f\u043e\u043b\u0435 \u043f\u043e\u0437\u0432\u043e\u043b\u044f\u0435\u0442 \u0441\u043e\u0437\u0434\u0430\u0442\u044c Token \u0432 \u043e\u0431\u0445\u043e\u0434 TryFrom \u2192 \u0437\u0430\u043a\u0440\u043e\u0439 \u043f\u043e\u043b\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/token.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "exceptions.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/lib.rs:1 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nsrc/lib.rs:3 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 2 (\u0438\u0441\u043a\u043b\u00d72)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=false\n"
+      },
+      {
+        "file": "domain/report.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/report.rs:3 P6 pure-io: `eprintln!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/report.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/credits.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/credits.rs:1 \u0438\u0441\u043a\u043b unused-allow: \u0443\u0434\u0430\u043b\u0438 \u043d\u0435\u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u043c\u043e\u0435 \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0434\u043b\u044f pure-io\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (\u0438\u0441\u043a\u043b\u00d71)\ncoverage: 1 files, scope=src/domain/credits.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/interactive.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/interactive.rs:2 P6 pure-io: `std::io` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/interactive.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/endpoint.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/endpoint.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/deadline.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/deadline.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "cache.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/cache.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/unix_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/unix_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/data_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/data_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/parametrized.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/parametrized.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/grammar.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/grammar.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "wire.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/wire.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      }
+    ]
+  },
+  "v0.5": {
+    "counts": {
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "FPR": 0.0,
+    "cases": [
+      {
+        "file": "domain/retry.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/retry.rs:2 P6 pure-io: `std::thread` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/retry.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/balance.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/balance.rs:2 P6 pure-io: `dbg!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/balance.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "phase.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/phase.rs:2 P3 serde-bypass: `Deserialize` \u0441\u043e\u0437\u0434\u0430\u0451\u0442 `Phase` \u0432 \u043e\u0431\u0445\u043e\u0434 `TryFrom` \u2192 `#[serde(try_from = \"\u2026\")]`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/phase.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "token.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/token.rs:2 P3 public-validated-field: \u043f\u0443\u0431\u043b\u0438\u0447\u043d\u043e\u0435 \u043f\u043e\u043b\u0435 \u043f\u043e\u0437\u0432\u043e\u043b\u044f\u0435\u0442 \u0441\u043e\u0437\u0434\u0430\u0442\u044c Token \u0432 \u043e\u0431\u0445\u043e\u0434 TryFrom \u2192 \u0437\u0430\u043a\u0440\u043e\u0439 \u043f\u043e\u043b\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/token.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "exceptions.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/lib.rs:1 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nsrc/lib.rs:3 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 2 (\u0438\u0441\u043a\u043b\u00d72)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=false\n"
+      },
+      {
+        "file": "domain/report.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/report.rs:3 P6 pure-io: `eprintln!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/report.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/credits.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/credits.rs:1 \u0438\u0441\u043a\u043b unused-allow: \u0443\u0434\u0430\u043b\u0438 \u043d\u0435\u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u043c\u043e\u0435 \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0434\u043b\u044f pure-io\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (\u0438\u0441\u043a\u043b\u00d71)\ncoverage: 1 files, scope=src/domain/credits.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/interactive.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/interactive.rs:2 P6 pure-io: `std::io` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/interactive.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/endpoint.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/endpoint.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/deadline.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/deadline.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "cache.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/cache.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/unix_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/unix_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/data_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/data_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/parametrized.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/parametrized.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/grammar.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/grammar.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "wire.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/wire.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      }
+    ]
+  },
+  "v0.6": {
+    "counts": {
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "FPR": 0.0,
+    "cases": [
+      {
+        "file": "domain/retry.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/retry.rs:2 P6 pure-io: `std::thread` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/retry.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/balance.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/balance.rs:2 P6 pure-io: `dbg!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/balance.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "phase.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/phase.rs:2 P3 serde-bypass: `Deserialize` \u0441\u043e\u0437\u0434\u0430\u0451\u0442 `Phase` \u0432 \u043e\u0431\u0445\u043e\u0434 `TryFrom` \u2192 `#[serde(try_from = \"\u2026\")]`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/phase.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "token.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/token.rs:2 P3 public-validated-field: \u043f\u0443\u0431\u043b\u0438\u0447\u043d\u043e\u0435 \u043f\u043e\u043b\u0435 \u043f\u043e\u0437\u0432\u043e\u043b\u044f\u0435\u0442 \u0441\u043e\u0437\u0434\u0430\u0442\u044c Token \u0432 \u043e\u0431\u0445\u043e\u0434 TryFrom \u2192 \u0437\u0430\u043a\u0440\u043e\u0439 \u043f\u043e\u043b\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P3\u00d71)\ncoverage: 1 files, scope=src/token.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "exceptions.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/lib.rs:1 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nsrc/lib.rs:3 \u0438\u0441\u043a\u043b allow_attributes_without_reason: \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0438\u0447\u0438\u043d\u044b \u2192 \u0434\u043e\u0431\u0430\u0432\u044c `reason = \"\u2026\"`\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 2 (\u0438\u0441\u043a\u043b\u00d72)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=false\n"
+      },
+      {
+        "file": "domain/report.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/report.rs:3 P6 pure-io: `eprintln!` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/report.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/credits.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/credits.rs:1 \u0438\u0441\u043a\u043b unused-allow: \u0443\u0434\u0430\u043b\u0438 \u043d\u0435\u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u043c\u043e\u0435 \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0434\u043b\u044f pure-io\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (\u0438\u0441\u043a\u043b\u00d71)\ncoverage: 1 files, scope=src/domain/credits.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/interactive.rs",
+        "classification": "TP",
+        "exit": 1,
+        "output": "src/domain/interactive.rs:2 P6 pure-io: `std::io` \u0432 \u0447\u0438\u0441\u0442\u043e\u043c \u043a\u043e\u0434\u0435 \u2192 \u043f\u043e\u043b\u0443\u0447\u0438 \u0434\u0430\u043d\u043d\u044b\u0435 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u043c, \u044d\u0444\u0444\u0435\u043a\u0442 \u0438\u0441\u043f\u043e\u043b\u043d\u0438 \u0432 \u0432\u044b\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u043c \u043a\u043e\u0434\u0435\nfplint: \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0439: 1 (P6\u00d71)\ncoverage: 1 files, scope=src/domain/interactive.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/endpoint.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/endpoint.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/deadline.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/deadline.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "cache.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/cache.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/unix_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/unix_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/data_probe.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/data_probe.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/parametrized.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/parametrized.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "domain/grammar.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/domain/grammar.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      },
+      {
+        "file": "wire.rs",
+        "classification": "TN",
+        "exit": 0,
+        "output": "fplint: \u0447\u0438\u0441\u0442\u043e\ncoverage: 1 files, scope=src/wire.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n"
+      }
+    ]
+  }
+}

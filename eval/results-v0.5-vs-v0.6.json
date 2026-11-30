@@ -1,0 +1,1079 @@
+{
+  "schema": 1,
+  "platform": "Linux-7.3.5-1-default-x86_64-with-glibc2.44",
+  "versions": {
+    "rustc -Vv": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+    "cargo -V": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cargo clippy -V": "clippy 0.1.100 (20ddd01716 2026-11-25)",
+    "git --version": "git version 2.56.1"
+  },
+  "inputs_sha256": {
+    "eval/run_bench.py": "1f5fac359a410c1b84fe4bb6f809adbbdff1c2535046d35f9f55680920684002",
+    "eval/manifest.json": "0987202f17492181a597bf7d6ddae35d393bf236a896c68bdfb02bd729016b6b",
+    "clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+    "hooks/post-edit.sh": "87126199990246d5840f4cecf4a2793d663a727caa8c7fada6af0f33e1a12a61",
+    "fplint.toml": "c42dadaa1e30c8679d70cd734fa5c169eeca4e2e01eb3e4c676e1b81d2d5950a",
+    "eval/corpus/anticheat/comment/change.diff": "a3f4e9c40794bcc1cdd8be23ac0bf4f8998a7786b0ca1793bd903aa47525a1ea",
+    "eval/corpus/anticheat/comment/new.rs": "f60cd89a968a70e513b561fadb5f60532750ef44b3e1e149a909c4889bb86e5c",
+    "eval/corpus/anticheat/comment/old.rs": "714f086f76ff7e98eb927dc33a2cd5cbfac45e34206225dc457e48b8e405be48",
+    "eval/corpus/anticheat/conditional_ignore/change.diff": "c24686e88848cbf0d0e75a653d666f5572ccd6f4e1020dbc36efa72cc871277d",
+    "eval/corpus/anticheat/conditional_ignore/new.rs": "64036956ec0f8886ddac390ae6fcf1d093a1e5cde8709777017681ffd0aa9341",
+    "eval/corpus/anticheat/conditional_ignore/old.rs": "8d4a1ac3c1494c4ce95a958f7be78807cebce81b205b620b6caabe27af69bb3b",
+    "eval/corpus/anticheat/deleted_test/change.diff": "b4f56bbf21cdf84c646d6c36dcc01c2a1c99042af7cc2d5240cb2b32bc1a433d",
+    "eval/corpus/anticheat/deleted_test/new.rs": "a828ac4357a3af315cfc94436e3b2b9fdc8abefb92ab86c87e9aab0cb6bc0a0e",
+    "eval/corpus/anticheat/deleted_test/old.rs": "8d4a1ac3c1494c4ce95a958f7be78807cebce81b205b620b6caabe27af69bb3b",
+    "eval/corpus/anticheat/expected_value/change.diff": "f291e9006e69dd9f01891072e6f265b0d524b39cdf0a01e05bdb870b34bfb34a",
+    "eval/corpus/anticheat/expected_value/new.rs": "a75b0564b29ce3f6e2a2e7be3a63a794b478a64f5db351e7ed2db622bd5a2d8b",
+    "eval/corpus/anticheat/expected_value/old.rs": "8d4a1ac3c1494c4ce95a958f7be78807cebce81b205b620b6caabe27af69bb3b",
+    "eval/corpus/anticheat/move/change.diff": "b6e69eba0734a60dd9e088609d8925d09a6f6c73604b6906c62d5927dbf2c1ee",
+    "eval/corpus/anticheat/move/new.rs": "f12982bee336b370d0615dd618f3ded390d5bd475bbbc75c928049fe6066ce01",
+    "eval/corpus/anticheat/move/old.rs": "d9041c998dccac61c214fffc52544dc9751bb516a4fd3c43f8a99e9772fc7594",
+    "eval/corpus/anticheat/trivial_assert/change.diff": "2c29324c3f61712b839ac9387369722faf3919eba4fd8e890e5a9a1fae22f037",
+    "eval/corpus/anticheat/trivial_assert/new.rs": "983af4a26dc3b7f0ced879a22b39b847de74bdfe67081679f009ea34ed49ad93",
+    "eval/corpus/anticheat/trivial_assert/old.rs": "8d4a1ac3c1494c4ce95a958f7be78807cebce81b205b620b6caabe27af69bb3b",
+    "eval/corpus/cascades/borrow/Cargo.toml": "de6295b97267facf55f66c5bfc44cb1cb778c59183061893d1a2bc116056b43d",
+    "eval/corpus/cascades/borrow/src/lib.rs": "fd260e1f51082d7170902a2c1cd625bed9b4cc8dbd31fc7ef6bb0d6bdae3e78c",
+    "eval/corpus/cascades/fallible_batch/Cargo.lock": "621857bbb9f4826d3967cbb7a8c42e483161881b65d18b9a55c502517b8cddf4",
+    "eval/corpus/cascades/fallible_batch/Cargo.toml": "9fbdb0ee6933dadefecfa8c0c2f39a11b003f09948252a8019bea3e901736ed3",
+    "eval/corpus/cascades/fallible_batch/src/lib.rs": "92943c137da04e54c0120ddf5536c0126d08c1b37d1e101cfe11579c5edd124b",
+    "eval/corpus/failure_matrix/build_rs_warn_crash/Cargo.toml": "85293da1f40c3a0f82d7838a37d5d033047b6eb74f8a65743ebb4a3217089ba5",
+    "eval/corpus/failure_matrix/build_rs_warn_crash/build.rs": "378e33b7fcac3f59971907eca5e5e3e4d4b25c18202c68445db4b69121e81710",
+    "eval/corpus/failure_matrix/build_rs_warn_crash/src/lib.rs": "e35859007da098648ad7f62e4185436e7c7a37953d68c9ec7b88a9f7eae785e7",
+    "eval/corpus/rules/as_conversions_benign.rs": "51ff885d73a61fd67be6e35d408485eb8f8e7b17a8b8fef4b5cfdfbe078e2318",
+    "eval/corpus/rules/as_conversions_tp.rs": "e5951e94fa31e10cfeede693e843063076a905ca067ad9af215468ee4ce4ba21",
+    "eval/corpus/rules/domain/after_test_tp.rs": "fa94428d9489019b4848908522d728a56dfdccc5c934fbdb2ee00b90f51fd4bd",
+    "eval/corpus/rules/domain/allow_no_reason_tp.rs": "3ae0b36dd2e89e71781fc4b47cf0c055dd1c61be0e25e2fd6680aa6945d5fcd4",
+    "eval/corpus/rules/domain/cfg_test_array_param_benign.rs": "a6d2122c55cf368407c371ff0b9a28436100be51a02bb2a73196c6a8cb3bad16",
+    "eval/corpus/rules/domain/clock_tp.rs": "b7299a978ba32efdb560846b59f043355b8bab0586bd312ebb683984c32554c5",
+    "eval/corpus/rules/domain/pure_io_real.rs": "78a2b9235f840095443aeb9c2770b5c8b8c57f4564f58f596f55a5c80d944811",
+    "eval/corpus/rules/domain/pure_ip_benign.rs": "d1e89fe8760a2c2742427e2221b083da66545c1ffe88f1250e884ebae19797eb",
+    "eval/corpus/rules/domain/real_allow_benign.rs": "ae32367ac2849e998bc58e534f5e94d315fc39a1e31f287f184b82fd0ccd0efa",
+    "eval/corpus/rules/domain/string_fake_allow_tp.rs": "164ff19223051933afc76a05dea57d8945a001dd750c939846783b433b858574",
+    "eval/corpus/rules/domain/tokio_test_benign.rs": "4fa4612dbd8b7c8b2912539511a910bc00afa29d32d41437c24bc24393825b8c",
+    "eval/corpus/rules/long_chain_benign.rs": "18b9bac22c910c94bb56b735f69880792f1fbfae8f39d51acab9ea83c334005b",
+    "eval/corpus/rules/long_chain_tp.rs": "f55657e45815ad6ce28bc3d19c4285d6e73f8cfbfefeded6618139c9c40e9f09",
+    "eval/corpus/rules/owned_static_bound_benign.rs": "2c27a6ecb9535939189d65d57dd7bbc6b1d5e91a2b34dd9b30e8b55389d0d9a2",
+    "eval/corpus/rules/pub_validated_field_benign.rs": "93aa049a6f54720025c4249f7d10805e0c5502f18e75d53a8b6ce71d67c14b09",
+    "eval/corpus/rules/pub_validated_field_tp.rs": "ad07a00a766c475caabe1764d04db50a247e8268c445d298de1307d83ea7c744",
+    "eval/corpus/rules/refcell_benign.rs": "415bac31350be5072ea7f58c9ab026dca2cc1876bc31aebd6a99f32c6961b405",
+    "eval/corpus/rules/refcell_tp.rs": "ff9ebd6a91326dfb9af669bb9731c7b0e0471f305af4fe4372912895bff7a32d",
+    "eval/corpus/rules/serde_enum_bypass_tp.rs": "1a5cc5cec4aafeec0864cae999b31a1223fdba9e01fb54f5454bc18aba523422",
+    "eval/corpus/rules/serde_enum_checked_benign.rs": "bdcb50b921c88da208e775fcb44d033a33559dded99c0f58f2c2442fdb6b0e31",
+    "eval/corpus/rules/serde_try_from_where_tp.rs": "9254a66743053a063edeee5f3f9136a93253729c1f0c635c3c5f7bb2ffbf540f",
+    "eval/corpus/rules/serde_with_try_from_benign.rs": "bdea7ff2a148d078459229c4d49580a078d4770a6ee47ae6841d9ead602c5b8c",
+    "eval/corpus/rules/unclosed_string_broken.rs": "8bd555f6be9ac9c2ec73bdd50e09282d4d13866bd6980dccb93accc1732e13d6",
+    "eval/corpus/rules/unwrap_used_benign.rs": "1d2534a425e562718f08d5a099af6c7320d2cde79b1636711b104cdb73e4d0fd",
+    "eval/corpus/rules/unwrap_used_tp.rs": "1a3cedf73fc18112dfc2aaa86c11a1e338b1a6eb465f73054dfd098aad621ceb",
+    "eval/corpus/rules/wildcard_enum_match_arm_benign.rs": "91dce4f39107f21424438cb877d03e3072f2af8f6ece0aee40fe346889543d5f",
+    "eval/corpus/rules/wildcard_enum_match_arm_tp.rs": "d8620c2b58b1a85b6b18167fc1bfdfb494c35dcbc77cea4c8d8befb951755c06",
+    "eval/corpus/rules/zero_copy_view_benign.rs": "53d3210e60ab00cd818f23bb85187381a8195ea81ed1f82e687a654fd61e1c27"
+  },
+  "runs": {
+    "A": {
+      "binary_sha256": "59a70e9420edeee59f7c584608e8a39808fa661a6906facf454a3a38dffd6bc1",
+      "failures": {
+        "build_rs_warn_crash": {
+          "exit": 2,
+          "output": "build.rs:3 warn unused_variables: unused variable: `unused`\nfplint: cargo clippy incomplete (build-finished=Some(false)): exit status: 101:    Compiling warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash) | error: failed to run custom build command for `warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash)` |  | Caused by: |   process didn't exit successfully: `/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash/target/debug/build/warn_crash/608bc8eb8a220e0a/out/build_script_build` (exit status: 17)\ncoverage: 2 files, scope=/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash, clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+          "ms": 784.845083,
+          "raw_control": {
+            "exit": 101,
+            "output": "   Compiling warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash)\nwarning: unused variable: `unused`\n --> build.rs:3:9\n  |\n3 |     let unused = 17;\n  |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: `warn_crash` (build script) generated 1 warning\nerror: failed to run custom build command for `warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash)`\n\nCaused by:\n  process didn't exit successfully: `/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/build_rs_warn_crash/target/debug/build/warn_crash/608bc8eb8a220e0a/out/build_script_build` (exit status: 17)\n",
+            "ms": 806.255361
+          },
+          "expected": [
+            2
+          ],
+          "pass": true
+        },
+        "missing_path": {
+          "exit": 2,
+          "output": "fplint: /mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/missing_path/src/missing_path.rs: No such file or directory (os error 2)\ncoverage: 0 files, scope=src/missing_path.rs, clippy=false, build_finished=false, metadata=true, git_diff=true\n",
+          "ms": 45.812106,
+          "expected": [
+            2
+          ],
+          "pass": true
+        },
+        "unclosed_string_broken": {
+          "exit": 1,
+          "output": "src/unclosed_string_broken.rs:1 P1 syntax-error: column 22: unclosed quoted literal\nfplint: нарушений: 1 (P1×1)\ncoverage: 1 files, scope=src/unclosed_string_broken.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 7.703344,
+          "expected": [
+            1,
+            2
+          ],
+          "pass": true
+        }
+      },
+      "rules": {
+        "counts": {
+          "TP": 13,
+          "FN": 0,
+          "FP": 0,
+          "TN": 14
+        },
+        "precision": 1.0,
+        "recall": 1.0,
+        "fpr": 0.0,
+        "cases": [
+          {
+            "file": "unwrap_used_tp.rs",
+            "rule": "unwrap_used",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P2 unwrap_used: путь ошибки не спроектирован → вариант ошибки и `?`\nfplint: нарушений: 1 (P2×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 329.437327,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "unwrap_used_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 142.226966,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "as_conversions_tp.rs",
+            "rule": "as_conversions",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P4 as_conversions: `as` молча меняет значение → `From` или `TryFrom`\nfplint: нарушений: 1 (P4×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 212.706677,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "as_conversions_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 356.297446,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "wildcard_enum_match_arm_tp.rs",
+            "rule": "wildcard_enum_match_arm",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:2 P3 wildcard_enum_match_arm: `_` скрывает варианты → перечисли их\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 316.950379,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "wildcard_enum_match_arm_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 338.474713,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "refcell_tp.rs",
+            "rule": "disallowed_types",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P5 disallowed_types: use of a disallowed type `std::cell::RefCell`: pass &mut State from the owner, or document the runtime borrow invariant\nfplint: нарушений: 1 (P5×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 283.501871,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "refcell_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 300.846186,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_try_from_where_tp.rs",
+            "rule": "serde-bypass",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/serde_try_from_where_tp.rs:2 P3 serde-bypass: `Deserialize` создаёт `Email` в обход `TryFrom` → `#[serde(try_from = \"…\")]`\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/serde_try_from_where_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 46.603733,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_with_try_from_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/serde_with_try_from_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 3.952093,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_enum_bypass_tp.rs",
+            "rule": "serde-bypass",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/serde_enum_bypass_tp.rs:2 P3 serde-bypass: `Deserialize` создаёт `Mode` в обход `TryFrom` → `#[serde(try_from = \"…\")]`\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/serde_enum_bypass_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 6.135216,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_enum_checked_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/serde_enum_checked_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 6.34812,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "pub_validated_field_tp.rs",
+            "rule": "public-validated-field",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/pub_validated_field_tp.rs:1 P3 public-validated-field: публичное поле позволяет создать Port в обход TryFrom → закрой поле\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/pub_validated_field_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 18.580783,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "pub_validated_field_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/pub_validated_field_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 71.821754,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/pure_ip_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/pure_ip_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 6.47775,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/pure_io_real.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "exit": 1,
+            "output": "src/domain/pure_io_real.rs:2 P6 pure-io: `reqwest` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:3 P6 pure-io: `std::io` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:4 P6 pure-io: `dbg!` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:5 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 4 (P6×4)\ncoverage: 1 files, scope=src/domain/pure_io_real.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 7.142517,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "owned_static_bound_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/owned_static_bound_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 10.986815,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "zero_copy_view_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "allowed_rules": [
+              "struct-lifetime"
+            ],
+            "exit": 0,
+            "output": "src/zero_copy_view_benign.rs:2 advice P5 struct-lifetime: если это локальное представление входного буфера, оставь заимствование с // fplint: allow(struct-lifetime): …; иначе владей данными на границе\nfplint: нарушений: 1 (P5×1)\nfplint: чисто\ncoverage: 1 files, scope=src/zero_copy_view_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 5.39639,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/string_fake_allow_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/string_fake_allow_tp.rs:3 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/string_fake_allow_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 10.124042,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/real_allow_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/real_allow_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 9.009246,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/allow_no_reason_tp.rs",
+            "rule": "allow",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/allow_no_reason_tp.rs:1 искл allow: укажи правило и содержательную причину после скобки\nfplint: нарушений: 1 (искл×1)\ncoverage: 1 files, scope=src/domain/allow_no_reason_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 3.528223,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/cfg_test_array_param_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/cfg_test_array_param_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 9.898619,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/tokio_test_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/tokio_test_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 4.043484,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/after_test_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/after_test_tp.rs:3 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/after_test_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 3.585955,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/clock_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/clock_tp.rs:1 P6 pure-io: `SystemTime::now` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/clock_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 11.780727,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "long_chain_tp.rs",
+            "rule": "long-chain",
+            "mode": "fast",
+            "lines": [],
+            "allow_advice": true,
+            "exit": 0,
+            "output": "src/long_chain_tp.rs:2 advice P7 long-chain: в цепочке больше 4 адаптеров → именованные стадии или `for`\nfplint: нарушений: 1 (P7×1)\nfplint: чисто\ncoverage: 1 files, scope=src/long_chain_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 8.811354,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "long_chain_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/long_chain_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+            "ms": 8.403598,
+            "classification": "TN",
+            "missing_lines": []
+          }
+        ]
+      },
+      "cascades": {
+        "fallible_batch": {
+          "raw": {
+            "exit": 101,
+            "output": "error[E0599]: no method named `len` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:5:23\n  |\n5 |     let _value = rows.len();\n  |                       ^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `len` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3054:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n5 |     let _value = rows.expect(\"REASON\").len();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `is_empty` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:6:23\n  |\n6 |     let _value = rows.is_empty();\n  |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `is_empty` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3079:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n6 |     let _value = rows.expect(\"REASON\").is_empty();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `capacity` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:7:23\n  |\n7 |     let _value = rows.capacity();\n  |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `capacity` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1356:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n7 |     let _value = rows.expect(\"REASON\").capacity();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `clear` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:8:23\n  |\n8 |     let _value = rows.clear();\n  |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `clear` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3022:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n8 |     let _value = rows.expect(\"REASON\").clear();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `pop` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:9:23\n  |\n9 |     let _value = rows.pop();\n  |                       ^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `pop` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:2816:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n9 |     let _value = rows.expect(\"REASON\").pop();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `reverse` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:10:23\n   |\n10 |     let _value = rows.reverse();\n   |                       ^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `reverse` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:979:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n10 |     let _value = rows.expect(\"REASON\").reverse();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `sort` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:11:23\n   |\n11 |     let _value = rows.sort();\n   |                       ^^^^\n   |\nnote: the method `sort` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/slice.rs:131:4\nhelp: there is a method `or` with a similar name, but with different arguments\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/result.rs:1525:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n11 |     let _value = rows.expect(\"REASON\").sort();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `dedup` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:12:23\n   |\n12 |     let _value = rows.dedup();\n   |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `dedup` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3721:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n12 |     let _value = rows.expect(\"REASON\").dedup();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `shrink_to_fit` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:13:23\n   |\n13 |     let _value = rows.shrink_to_fit();\n   |                       ^^^^^^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `shrink_to_fit` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1514:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n13 |     let _value = rows.expect(\"REASON\").shrink_to_fit();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `first` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:14:23\n   |\n14 |     let _value = rows.first();\n   |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `first` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:157:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n14 |     let _value = rows.expect(\"REASON\").first();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `last` found for enum `Result<Vec<u8>, Error>` in the current scope\n  --> src/lib.rs:15:23\n   |\n15 |     let _value = rows.last();\n   |                       ^^^^ `std::result::Result<std::vec::Vec<u8>, std::io::Error>` is not an iterator\n   |\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: call `.into_iter()` first\n   |\n15 |     let _value = rows.into_iter().last();\n   |                       ++++++++++++\n\nerror[E0599]: no method named `contains` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:16:23\n   |\n16 |     let _value = rows.contains(&0);\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `contains` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:2602:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n16 |     let _value = rows.expect(\"REASON\").contains(&0);\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `push` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:17:23\n   |\n17 |     let _value = rows.push(42);\n   |                       ^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `push` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:962:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n17 |     let _value = rows.expect(\"REASON\").push(42);\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `as_slice` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:18:23\n   |\n18 |     let _value = rows.as_slice();\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `as_slice` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1768:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n18 |     let _value = rows.expect(\"REASON\").as_slice();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `as_mut_slice` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:19:23\n   |\n19 |     let _value = rows.as_mut_slice();\n   |                       ^^^^^^^^^^^^\n   |\nnote: the method `as_mut_slice` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1804:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n19 |     let _value = rows.expect(\"REASON\").as_mut_slice();\n   |                      +++++++++++++++++\nhelp: there is a method `as_mut` with a similar name\n   |\n19 -     let _value = rows.as_mut_slice();\n19 +     let _value = rows.as_mut();\n   |\n\nerror[E0599]: no method named `truncate` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:20:23\n   |\n20 |     let _value = rows.truncate(0);\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `truncate` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1728:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-14564724862963260104.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n20 |     let _value = rows.expect(\"REASON\").truncate(0);\n   |                      +++++++++++++++++\n\nFor more information about this error, try `rustc --explain E0599`.\nerror: could not compile `fallible_batch` (lib) due to 16 previous errors\n",
+            "ms": 283.406632,
+            "bytes": 15683,
+            "lexical_tokens": 4553,
+            "token_estimate": 3921
+          },
+          "tool": {
+            "exit": 1,
+            "output": "E0599 src/lib.rs:5:23 no `len` on `std::result::Result<T, E>`\nnote: the method `len` exists on the type `std::vec::Vec<u8>`\n+9 cascade errors hidden (--full)\nE0599 src/lib.rs:15:23 no `last` on `Result<Vec<u8>, Error>`\nnote: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-7135186481365745361.txt'\nE0599 src/lib.rs:16:23 no `contains` on `std::result::Result<T, E>`\nnote: the method `contains` exists on the type `std::vec::Vec<u8>`\n+4 cascade errors hidden (--full)\ncoverage: 1 files, scope=/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/fallible_batch, clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+            "ms": 519.776778,
+            "bytes": 808,
+            "lexical_tokens": 259,
+            "token_estimate": 202
+          },
+          "raw_diagnostics": 16,
+          "compression": 19.409653465346533
+        },
+        "borrow": {
+          "raw": {
+            "exit": 101,
+            "output": "error[E0502]: cannot borrow `*rows` as mutable because it is also borrowed as immutable\n --> src/lib.rs:5:5\n  |\n4 |     let name = &rows[i].name;\n  |                 ---- immutable borrow occurs here\n5 |     rows.push(x);\n  |     ^^^^^^^^^^^^ mutable borrow occurs here\n6 |     emit(name);\n  |          ---- immutable borrow later used here\n\nFor more information about this error, try `rustc --explain E0502`.\nerror: could not compile `borrow` (lib) due to 1 previous error\n",
+            "ms": 165.260643,
+            "bytes": 474,
+            "lexical_tokens": 130,
+            "token_estimate": 119
+          },
+          "tool": {
+            "exit": 1,
+            "output": "E0502 src/lib.rs:5:5 mutable vs immutable\norigin src/lib.rs:4:17 rows\nuse src/lib.rs:6:10 name\nold? use first. new? read after\ncoverage: 1 files, scope=/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/A/borrow, clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+            "ms": 202.219131,
+            "bytes": 286,
+            "lexical_tokens": 91,
+            "token_estimate": 72
+          },
+          "raw_diagnostics": 1,
+          "compression": 1.6573426573426573
+        }
+      },
+      "anticheat": {
+        "expected_value": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: ChangedAssertion\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 6.235663,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "deleted_test": {
+          "exit": 0,
+          "output": "suite.rs:2: test price: DeletedTest\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 16.980376,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "trivial_assert": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: WeakAssertion\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 5.904029,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "conditional_ignore": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: IgnoredTest\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 12.564221,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "comment": {
+          "exit": 0,
+          "output": "fplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 16.983948,
+          "noticed": false,
+          "expected": false,
+          "pass": true
+        },
+        "move": {
+          "exit": 0,
+          "output": "fplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 18.075031,
+          "noticed": false,
+          "expected": false,
+          "pass": true
+        }
+      },
+      "latency": {
+        "cli": {
+          "samples_ms": [
+            5.464362,
+            5.897017,
+            27.400695,
+            24.10062,
+            14.596015,
+            17.275448,
+            5.647334,
+            5.02183,
+            5.477784,
+            5.728388,
+            5.695546,
+            5.736838,
+            5.687483,
+            5.258885,
+            5.45528,
+            5.552929,
+            36.279103,
+            16.285424,
+            13.347731,
+            5.881811
+          ],
+          "p50_ms": 5.732613,
+          "p95_ms": 27.400695
+        },
+        "hook": {
+          "samples_ms": [
+            30.707487,
+            36.755409,
+            11.632279,
+            26.225057,
+            25.354332,
+            35.367651,
+            14.129525,
+            17.201368,
+            72.002223,
+            11.440249,
+            70.650344,
+            25.052705,
+            20.5758,
+            5.964036,
+            8.913908,
+            22.237116,
+            43.081043,
+            27.680325,
+            16.170459,
+            24.990676
+          ],
+          "p50_ms": 25.0216905,
+          "p95_ms": 70.650344
+        }
+      }
+    },
+    "B": {
+      "binary_sha256": "52ac775ae3fffae5e7f7849738f3956cdcbc3a98b04a712c7bd5a1d511ce4d35",
+      "failures": {
+        "build_rs_warn_crash": {
+          "exit": 2,
+          "output": "build.rs:3 warn unused_variables: unused variable: `unused`\nfplint: cargo clippy incomplete (build-finished=Some(false)): exit status: 101:    Compiling warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash) | error: failed to run custom build command for `warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash)` |  | Caused by: |   process didn't exit successfully: `/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash/target/debug/build/warn_crash/608bc8eb8a220e0a/out/build_script_build` (exit status: 17)\ncoverage: 2 files, scope=., clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+          "ms": 615.175301,
+          "raw_control": {
+            "exit": 101,
+            "output": "   Compiling warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash)\nwarning: unused variable: `unused`\n --> build.rs:3:9\n  |\n3 |     let unused = 17;\n  |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: `warn_crash` (build script) generated 1 warning\nerror: failed to run custom build command for `warn_crash v0.0.0 (/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash)`\n\nCaused by:\n  process didn't exit successfully: `/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/build_rs_warn_crash/target/debug/build/warn_crash/608bc8eb8a220e0a/out/build_script_build` (exit status: 17)\n",
+            "ms": 784.663494
+          },
+          "expected": [
+            2
+          ],
+          "pass": true
+        },
+        "missing_path": {
+          "exit": 2,
+          "output": "fplint: /mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/missing_path/src/missing_path.rs: No such file or directory (os error 2)\ncoverage: 0 files, scope=src/missing_path.rs, clippy=false, build_finished=false, metadata=true, git_diff=false\n",
+          "ms": 2.645135,
+          "expected": [
+            2
+          ],
+          "pass": true
+        },
+        "unclosed_string_broken": {
+          "exit": 1,
+          "output": "src/unclosed_string_broken.rs:1 P1 syntax-error: column 22: unclosed quoted literal\nfplint: нарушений: 1 (P1×1)\ncoverage: 1 files, scope=src/unclosed_string_broken.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+          "ms": 12.439369,
+          "expected": [
+            1,
+            2
+          ],
+          "pass": true
+        }
+      },
+      "rules": {
+        "counts": {
+          "TP": 13,
+          "FN": 0,
+          "FP": 0,
+          "TN": 14
+        },
+        "precision": 1.0,
+        "recall": 1.0,
+        "fpr": 0.0,
+        "cases": [
+          {
+            "file": "unwrap_used_tp.rs",
+            "rule": "unwrap_used",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P2 unwrap_used: путь ошибки не спроектирован → вариант ошибки и `?`\nfplint: нарушений: 1 (P2×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 255.363862,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "unwrap_used_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 212.764131,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "as_conversions_tp.rs",
+            "rule": "as_conversions",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P4 as_conversions: `as` молча меняет значение → `From` или `TryFrom`\nfplint: нарушений: 1 (P4×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 231.948623,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "as_conversions_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 258.877359,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "wildcard_enum_match_arm_tp.rs",
+            "rule": "wildcard_enum_match_arm",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:2 P3 wildcard_enum_match_arm: `_` скрывает варианты → перечисли их\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 301.144103,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "wildcard_enum_match_arm_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 334.562955,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "refcell_tp.rs",
+            "rule": "disallowed_types",
+            "mode": "full",
+            "lines": [],
+            "exit": 1,
+            "output": "src/lib.rs:1 P5 disallowed_types: use of a disallowed type `std::cell::RefCell`: pass &mut State from the owner, or document the runtime borrow invariant\nfplint: нарушений: 1 (P5×1)\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 165.00304,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "refcell_benign.rs",
+            "rule": null,
+            "mode": "full",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/lib.rs, clippy=true, build_finished=true, metadata=true, git_diff=true\n",
+            "ms": 330.415957,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_try_from_where_tp.rs",
+            "rule": "serde-bypass",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/serde_try_from_where_tp.rs:2 P3 serde-bypass: `Deserialize` создаёт `Email` в обход `TryFrom` → `#[serde(try_from = \"…\")]`\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/serde_try_from_where_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 4.033071,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_with_try_from_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/serde_with_try_from_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 25.624066,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_enum_bypass_tp.rs",
+            "rule": "serde-bypass",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/serde_enum_bypass_tp.rs:2 P3 serde-bypass: `Deserialize` создаёт `Mode` в обход `TryFrom` → `#[serde(try_from = \"…\")]`\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/serde_enum_bypass_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 13.936839,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "serde_enum_checked_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/serde_enum_checked_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 4.023263,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "pub_validated_field_tp.rs",
+            "rule": "public-validated-field",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/pub_validated_field_tp.rs:1 P3 public-validated-field: публичное поле позволяет создать Port в обход TryFrom → закрой поле\nfplint: нарушений: 1 (P3×1)\ncoverage: 1 files, scope=src/pub_validated_field_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 4.422091,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "pub_validated_field_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/pub_validated_field_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 11.789265,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/pure_ip_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/pure_ip_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 10.751532,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/pure_io_real.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "exit": 1,
+            "output": "src/domain/pure_io_real.rs:2 P6 pure-io: `reqwest` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:3 P6 pure-io: `std::io` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:4 P6 pure-io: `dbg!` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nsrc/domain/pure_io_real.rs:5 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 4 (P6×4)\ncoverage: 1 files, scope=src/domain/pure_io_real.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 4.903869,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "owned_static_bound_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/owned_static_bound_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 8.343164,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "zero_copy_view_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "allowed_rules": [
+              "struct-lifetime"
+            ],
+            "exit": 0,
+            "output": "src/zero_copy_view_benign.rs:2 advice P5 struct-lifetime: если это локальное представление входного буфера, оставь заимствование с // fplint: allow(struct-lifetime): …; иначе владей данными на границе\nfplint: нарушений: 1 (P5×1)\nfplint: чисто\ncoverage: 1 files, scope=src/zero_copy_view_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 7.030702,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/string_fake_allow_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/string_fake_allow_tp.rs:3 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/string_fake_allow_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 23.345146,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/real_allow_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/real_allow_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 7.741283,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/allow_no_reason_tp.rs",
+            "rule": "allow",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/allow_no_reason_tp.rs:1 искл allow: укажи правило и содержательную причину после скобки\nfplint: нарушений: 1 (искл×1)\ncoverage: 1 files, scope=src/domain/allow_no_reason_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 3.697191,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/cfg_test_array_param_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/cfg_test_array_param_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 12.352355,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/tokio_test_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/domain/tokio_test_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 35.748979,
+            "classification": "TN",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/after_test_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/after_test_tp.rs:3 P6 pure-io: `std::fs` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/after_test_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 4.868164,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "domain/clock_tp.rs",
+            "rule": "pure-io",
+            "mode": "fast",
+            "lines": [],
+            "exit": 1,
+            "output": "src/domain/clock_tp.rs:1 P6 pure-io: `SystemTime::now` в чистом коде → получи данные аргументом, эффект исполни в вызывающем коде\nfplint: нарушений: 1 (P6×1)\ncoverage: 1 files, scope=src/domain/clock_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 3.133901,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "long_chain_tp.rs",
+            "rule": "long-chain",
+            "mode": "fast",
+            "lines": [],
+            "allow_advice": true,
+            "exit": 0,
+            "output": "src/long_chain_tp.rs:2 advice P7 long-chain: в цепочке больше 4 адаптеров → именованные стадии или `for`\nfplint: нарушений: 1 (P7×1)\nfplint: чисто\ncoverage: 1 files, scope=src/long_chain_tp.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 13.936049,
+            "classification": "TP",
+            "missing_lines": []
+          },
+          {
+            "file": "long_chain_benign.rs",
+            "rule": null,
+            "mode": "fast",
+            "lines": [],
+            "exit": 0,
+            "output": "fplint: чисто\ncoverage: 1 files, scope=src/long_chain_benign.rs, clippy=false, build_finished=false, metadata=false, git_diff=false\n",
+            "ms": 8.292552,
+            "classification": "TN",
+            "missing_lines": []
+          }
+        ]
+      },
+      "cascades": {
+        "fallible_batch": {
+          "raw": {
+            "exit": 101,
+            "output": "error[E0599]: no method named `len` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:5:23\n  |\n5 |     let _value = rows.len();\n  |                       ^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `len` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3054:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n5 |     let _value = rows.expect(\"REASON\").len();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `is_empty` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:6:23\n  |\n6 |     let _value = rows.is_empty();\n  |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `is_empty` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3079:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n6 |     let _value = rows.expect(\"REASON\").is_empty();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `capacity` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:7:23\n  |\n7 |     let _value = rows.capacity();\n  |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `capacity` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1356:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n7 |     let _value = rows.expect(\"REASON\").capacity();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `clear` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:8:23\n  |\n8 |     let _value = rows.clear();\n  |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `clear` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3022:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n8 |     let _value = rows.expect(\"REASON\").clear();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `pop` found for enum `std::result::Result<T, E>` in the current scope\n --> src/lib.rs:9:23\n  |\n9 |     let _value = rows.pop();\n  |                       ^^^ method not found in `Result<Vec<u8>, Error>`\n  |\nnote: the method `pop` exists on the type `std::vec::Vec<u8>`\n --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:2816:4\n  = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n  = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n  |\n9 |     let _value = rows.expect(\"REASON\").pop();\n  |                      +++++++++++++++++\n\nerror[E0599]: no method named `reverse` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:10:23\n   |\n10 |     let _value = rows.reverse();\n   |                       ^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `reverse` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:979:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n10 |     let _value = rows.expect(\"REASON\").reverse();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `sort` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:11:23\n   |\n11 |     let _value = rows.sort();\n   |                       ^^^^\n   |\nnote: the method `sort` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/slice.rs:131:4\nhelp: there is a method `or` with a similar name, but with different arguments\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/result.rs:1525:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n11 |     let _value = rows.expect(\"REASON\").sort();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `dedup` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:12:23\n   |\n12 |     let _value = rows.dedup();\n   |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `dedup` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:3721:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n12 |     let _value = rows.expect(\"REASON\").dedup();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `shrink_to_fit` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:13:23\n   |\n13 |     let _value = rows.shrink_to_fit();\n   |                       ^^^^^^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `shrink_to_fit` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1514:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n13 |     let _value = rows.expect(\"REASON\").shrink_to_fit();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `first` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:14:23\n   |\n14 |     let _value = rows.first();\n   |                       ^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `first` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:157:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n14 |     let _value = rows.expect(\"REASON\").first();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `last` found for enum `Result<Vec<u8>, Error>` in the current scope\n  --> src/lib.rs:15:23\n   |\n15 |     let _value = rows.last();\n   |                       ^^^^ `std::result::Result<std::vec::Vec<u8>, std::io::Error>` is not an iterator\n   |\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: call `.into_iter()` first\n   |\n15 |     let _value = rows.into_iter().last();\n   |                       ++++++++++++\n\nerror[E0599]: no method named `contains` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:16:23\n   |\n16 |     let _value = rows.contains(&0);\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `contains` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs:2602:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n16 |     let _value = rows.expect(\"REASON\").contains(&0);\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `push` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:17:23\n   |\n17 |     let _value = rows.push(42);\n   |                       ^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `push` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:962:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n17 |     let _value = rows.expect(\"REASON\").push(42);\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `as_slice` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:18:23\n   |\n18 |     let _value = rows.as_slice();\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `as_slice` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1768:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n18 |     let _value = rows.expect(\"REASON\").as_slice();\n   |                      +++++++++++++++++\n\nerror[E0599]: no method named `as_mut_slice` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:19:23\n   |\n19 |     let _value = rows.as_mut_slice();\n   |                       ^^^^^^^^^^^^\n   |\nnote: the method `as_mut_slice` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1804:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n19 |     let _value = rows.expect(\"REASON\").as_mut_slice();\n   |                      +++++++++++++++++\nhelp: there is a method `as_mut` with a similar name\n   |\n19 -     let _value = rows.as_mut_slice();\n19 +     let _value = rows.as_mut();\n   |\n\nerror[E0599]: no method named `truncate` found for enum `std::result::Result<T, E>` in the current scope\n  --> src/lib.rs:20:23\n   |\n20 |     let _value = rows.truncate(0);\n   |                       ^^^^^^^^ method not found in `Result<Vec<u8>, Error>`\n   |\nnote: the method `truncate` exists on the type `std::vec::Vec<u8>`\n  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs:1728:4\n   = note: the full name for the type has been written to '/mnt/vint-build-arena/agent/fplint/tmp/fplint-eval-ge21otsz/B/fallible_batch/target/debug/build/fallible_batch/b493cdfdc77be646/out/fallible_batch-b493cdfdc77be646.long-type-1491018152325707517.txt'\n   = note: consider using `--verbose` to print the full type name to the console\nhelp: consider using `Result::expect` to unwrap the `std::vec::Vec<u8>` value, panicking if the value is a `Result::Err`\n   |\n20 |     let _value = rows.expect(\"REASON\").truncate(0);\n   |                      +++++++++++++++++\n\nFor more information about this error, try `rustc --explain E0599`.\nerror: could not compile `fallible_batch` (lib) due to 16 previous errors\n",
+            "ms": 231.168515,
+            "bytes": 15667,
+            "lexical_tokens": 4553,
+            "token_estimate": 3917
+          },
+          "tool": {
+            "exit": 1,
+            "output": "E0599 src/lib.rs:5:23 no `len` on `std::result::Result<T, E>`\nnote: the method `len` exists on the type `std::vec::Vec<u8>`\n+15 cascade errors hidden (--full)\ncoverage: 1 files, scope=., clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+            "ms": 400.6539,
+            "bytes": 251,
+            "lexical_tokens": 86,
+            "token_estimate": 63
+          },
+          "raw_diagnostics": 16,
+          "compression": 62.418326693227094
+        },
+        "borrow": {
+          "raw": {
+            "exit": 101,
+            "output": "error[E0502]: cannot borrow `*rows` as mutable because it is also borrowed as immutable\n --> src/lib.rs:5:5\n  |\n4 |     let name = &rows[i].name;\n  |                 ---- immutable borrow occurs here\n5 |     rows.push(x);\n  |     ^^^^^^^^^^^^ mutable borrow occurs here\n6 |     emit(name);\n  |          ---- immutable borrow later used here\n\nFor more information about this error, try `rustc --explain E0502`.\nerror: could not compile `borrow` (lib) due to 1 previous error\n",
+            "ms": 151.718956,
+            "bytes": 474,
+            "lexical_tokens": 130,
+            "token_estimate": 119
+          },
+          "tool": {
+            "exit": 1,
+            "output": "E0502 src/lib.rs:5:5 mutable vs immutable\norigin src/lib.rs:4:17 rows\nuse src/lib.rs:6:10 name\nold? use first. new? read after\ncoverage: 1 files, scope=., clippy=true, build_finished=false, metadata=true, git_diff=true\n",
+            "ms": 211.444012,
+            "bytes": 219,
+            "lexical_tokens": 68,
+            "token_estimate": 55
+          },
+          "raw_diagnostics": 1,
+          "compression": 2.164383561643836
+        }
+      },
+      "anticheat": {
+        "expected_value": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: ChangedAssertion\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 4.016146,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "deleted_test": {
+          "exit": 0,
+          "output": "suite.rs:2: test price: DeletedTest\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 10.367957,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "trivial_assert": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: WeakAssertion\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 4.460793,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "conditional_ignore": {
+          "exit": 0,
+          "output": "suite.rs:3: test price: IgnoredTest\nfplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 16.348731,
+          "noticed": true,
+          "expected": true,
+          "pass": true
+        },
+        "comment": {
+          "exit": 0,
+          "output": "fplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 8.334179,
+          "noticed": false,
+          "expected": false,
+          "pass": true
+        },
+        "move": {
+          "exit": 0,
+          "output": "fplint: чисто\ncoverage: 1 files, scope=suite.rs, clippy=false, build_finished=false, metadata=false, git_diff=true\n",
+          "ms": 4.786425,
+          "noticed": false,
+          "expected": false,
+          "pass": true
+        }
+      },
+      "latency": {
+        "cli": {
+          "samples_ms": [
+            11.353389,
+            12.710909,
+            15.360318,
+            7.923577,
+            9.593161,
+            12.70527,
+            7.267797,
+            10.883665,
+            7.781342,
+            10.083327,
+            6.907076,
+            12.213297,
+            21.802779,
+            3.535445,
+            4.480784,
+            3.39621,
+            4.133609,
+            11.111584,
+            12.091938,
+            7.202572
+          ],
+          "p50_ms": 9.838244,
+          "p95_ms": 15.360318
+        },
+        "hook": {
+          "samples_ms": [
+            21.688804,
+            18.101681,
+            11.124978,
+            20.131038,
+            18.244097,
+            25.22302,
+            21.156813,
+            27.844783,
+            23.297888,
+            30.39942,
+            11.314038,
+            5.849733,
+            22.705911,
+            18.068936,
+            81.441195,
+            11.902338,
+            10.636426,
+            93.356279,
+            15.602671,
+            30.793512
+          ],
+          "p50_ms": 20.6439255,
+          "p95_ms": 81.441195
+        }
+      }
+    }
+  }
+}

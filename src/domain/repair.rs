@@ -236,7 +236,14 @@ fn method_receiver(m: &RustcMessage) -> Option<(String, &str)> {
         .strip_suffix('.')?
         .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
         .next()?;
-    let ty = m.message.split('`').nth(3)?.split('<').next()?;
+    let ty = m
+        .message
+        .split('`')
+        .nth(3)?
+        .split('<')
+        .next()?
+        .rsplit("::")
+        .next()?;
     if receiver.is_empty() {
         None
     } else {
