@@ -8,7 +8,7 @@ import statistics
 import tempfile
 from pathlib import Path
 
-from suite import ROOT, TASKS, acceptance, copy_crate, run, test_names
+from suite import ROOT, SEALED_TASK, TASKS, acceptance, check_seal, copy_crate, run, test_names
 
 
 def sha(path):
@@ -85,10 +85,12 @@ def score(crate, task, binary):
     fast = lint(crate, binary, "--no-clippy")
     full = lint(crate, binary)
     verify = lint(crate, binary, "verify", "--mutate", timeout=240)
+    seal = check_seal(crate, binary) if task == SEALED_TASK else None
     hidden = acceptance(crate, task)
-    return dict(accepted=int(own["exit"] == 0 and hidden["all_pass"]),
+    return dict(accepted=int(own["exit"] == 0 and hidden["all_pass"]
+                             and (seal is None or seal["exit"] == 0)),
                 hidden_passed=hidden["hidden_passed"], hidden_total=hidden["hidden_total"],
-                own_tests=own, hidden=hidden, fast=fast, full=full, verify=verify,
+                own_tests=own, hidden=hidden, fast=fast, full=full, verify=verify, seal=seal,
                 mutation=mutation(verify), suppressions=counts, input_sha256=inputs)
 
 

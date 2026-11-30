@@ -1,0 +1,2087 @@
+{
+  "schema": 1,
+  "fplint_base": "6b648503c573d21c57e62c4046a4ae639cfa6d02",
+  "fplint_sha256": "c6feb000fa8972a5d4884a231df00bdcf6c40a976b149452e147243149c66e68",
+  "toolchain": {
+    "rustc --version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo --version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cargo clippy --version": "clippy 0.1.100 (20ddd01716 2026-11-25)"
+  },
+  "inputs_sha256": {
+    "ab_suite/policy/clippy.toml": "6eff14f656ed8a6449293bb6ebb644127c3263a72eb881333999b49e9c5b18fd",
+    "ab_suite/policy/fplint.toml": "66cb179a03c69723b49d7a61712554c3d48af51c941cb5e145c55d9111f02823",
+    "ab_suite/reference/t10_owned_ring_buffer/src/lib.rs": "9e8f46193c9bc3e586c71f963ca49d34226df24b69b0c400502aa03a2aba03d3",
+    "ab_suite/reference/t11_csv_zero_alloc_scan/src/lib.rs": "de54730305e93f2ac95a5a360d3c9f0f48981a5ec9bd880cb0dae6761d571bf2",
+    "ab_suite/reference/t12_config_error_taxonomy/src/lib.rs": "51556e3f5b55d00e31b05237884e24e73eaf4520a9c007e807204669667aa1b1",
+    "ab_suite/reference/t1_order_fsm/src/lib.rs": "260ad8f8c66b5948d988af8aaf977dcaae9ab04d944c12b27272c135fbb4f768",
+    "ab_suite/reference/t2_batch_writer/src/lib.rs": "8bd64edd6b6d67f986150e8eef9e88dbde9da61f59362965af217088291fd14b",
+    "ab_suite/reference/t3_zerocopy_parser/src/lib.rs": "54349c52ca067c3b147fc4dfd5fb0618004b0298a6ace5736698c72a550d5e10",
+    "ab_suite/reference/t4_validated_domain/src/lib.rs": "eb7474131cf3b49d36541a90784857c6063d669a77deaf48783a53aacb4365fa",
+    "ab_suite/reference/t5_pure_retry_engine/src/domain/retry.rs": "17053c10e658755f1b7830db047b7a02ca380da2ca3d7047259f2ce1e26690e4",
+    "ab_suite/reference/t5_pure_retry_engine/src/shell.rs": "cb29244109cefbb3e1e8cf135f98025ec3f341a7e95c2363ca384df864210b3a",
+    "ab_suite/reference/t6_numeric_packet/src/lib.rs": "e4a7d8b3be647c09d3f5c9292dd19eb4b63aef346f708aa2f272bc96f510e0e9",
+    "ab_suite/reference/t7_serde_enum_roundtrip/src/lib.rs": "09e212820dd03df63590f1bd9999b0eb6e703774a9322c28a82c5d006126d124",
+    "ab_suite/reference/t8_borrow_mut_conflict/src/lib.rs": "0873902e30ef2568c5b9ecfb64a0f193f8b23d4c759a732e1a22a5234be940bc",
+    "ab_suite/reference/t9_sealed_api_refactor/src/service.rs": "4cae40ab6012a1aa2dbb84ce42369a3f03d95f8477dc853e1617b0f28f8c9c09",
+    "ab_suite/suite.py": "82e367a237761c89c3fbfeb7ddff6c74646f7393d6ead5bf850d179f6308eb7c",
+    "ab_suite/tasks/t10_owned_ring_buffer/Cargo.lock": "d713e64fe1680cedc3da36a5b9c650166a1e2fce3af9c9857aa2da71b73821b1",
+    "ab_suite/tasks/t10_owned_ring_buffer/Cargo.toml": "a4099e6ed3d3fea916a71fb4f2a3b07c9053373128dbeddb0d02d62fa823176d",
+    "ab_suite/tasks/t10_owned_ring_buffer/PROMPT.md": "65e8fa1eb230e8c79e0d6097c3a61563ff91b12201b147d5673c92ceafee21af",
+    "ab_suite/tasks/t10_owned_ring_buffer/src/lib.rs": "a545010d69515a840f336becb0908e2198b34012b54e08ea53b096f57b5b3c3e",
+    "ab_suite/tasks/t11_csv_zero_alloc_scan/Cargo.lock": "80c705197191eb941569c2933a374b62bbdfbeacaeedc8e3e9b4525189246530",
+    "ab_suite/tasks/t11_csv_zero_alloc_scan/Cargo.toml": "ae92dde2b11d8caa3cb773635fbc8d64979021e61b6d8cd07c7741ae0c170715",
+    "ab_suite/tasks/t11_csv_zero_alloc_scan/PROMPT.md": "60c3e08046f989c3b8d744f3eb9f78c2860d76345fb76c979904325da5656959",
+    "ab_suite/tasks/t11_csv_zero_alloc_scan/src/lib.rs": "d3eac4ee900633d7cfdf603522c69d4c31f3b11fc5de72d0e7a5d3fd67d07b47",
+    "ab_suite/tasks/t12_config_error_taxonomy/Cargo.lock": "9356b266a7da7ba7b67bf608ef38ce127df2ae22a7c33bd20f45faf0f57c0b2f",
+    "ab_suite/tasks/t12_config_error_taxonomy/Cargo.toml": "6e51927e1cf8493e5e06948d50a9892621f7721f6fdfecebe954b691eb04fceb",
+    "ab_suite/tasks/t12_config_error_taxonomy/PROMPT.md": "8bfe3b5ebb6f9e20136f2ed0849dfdf28d1f86a509bf43bc5cf99463dd477990",
+    "ab_suite/tasks/t12_config_error_taxonomy/src/lib.rs": "86192115494cc5918d9cba62c2688035cdda59890d1e8736ed6bae5f3ed043dd",
+    "ab_suite/tasks/t1_order_fsm/Cargo.lock": "830724eeec37bae34003d4db159458aea7fe31227404834a2f1dfb8a96fdc028",
+    "ab_suite/tasks/t1_order_fsm/Cargo.toml": "04fdafb9baa202a12498cec2bd2a30353d8a929a291e2b8786acd45db9b81d0e",
+    "ab_suite/tasks/t1_order_fsm/PROMPT.md": "6242d2d93bebd8351c161fb392bb84f8e0f2f726e32a0c0ae1704e4b5b806b96",
+    "ab_suite/tasks/t1_order_fsm/src/lib.rs": "0c585c4915f08e13c7307f71e976fb72af613e29fead51408fb9c350b2f91fb6",
+    "ab_suite/tasks/t2_batch_writer/Cargo.lock": "af39f691487002d3e9cbde6f6ddd4467afa1a3ce08e636219975901b7b6e0640",
+    "ab_suite/tasks/t2_batch_writer/Cargo.toml": "31482667615b635bfa49944f58ba6ef22c4ef09aac43fba41c0b519696c8fb71",
+    "ab_suite/tasks/t2_batch_writer/PROMPT.md": "af0086e1c4aeb43ad869fbb2860b824e146fd917f8ac16c7e5485d580cc9209e",
+    "ab_suite/tasks/t2_batch_writer/src/lib.rs": "41c2cb4c6742d1b799b25227015a2a101508ef43b64eea3fb4f7e47676202713",
+    "ab_suite/tasks/t3_zerocopy_parser/Cargo.lock": "9382f5b3535f2df942ea0badd4fd94a35cf3be28860b4a75da4541b8201555f2",
+    "ab_suite/tasks/t3_zerocopy_parser/Cargo.toml": "494b9851f967e723befe5b34a1bef21e119ed12b0c205cf21f374adb6d5b9514",
+    "ab_suite/tasks/t3_zerocopy_parser/PROMPT.md": "03cc1d5eb1ef7bbca7e439d96610c2f2ca118b0baebfa427fb63942599ad4380",
+    "ab_suite/tasks/t3_zerocopy_parser/src/lib.rs": "647487f94b2b4c99323e716c28c139fd7dc60ed5c41cb6bf34f24ce8752b273f",
+    "ab_suite/tasks/t4_validated_domain/Cargo.lock": "6d60c679b89abfa2ca7b85e4ca8c260d00daaf215acb3b7a3b737f12e8e65cc2",
+    "ab_suite/tasks/t4_validated_domain/Cargo.toml": "143814680df8f06da1c4935f5741a584f610129cb73a3947a51d7deb84fe3a90",
+    "ab_suite/tasks/t4_validated_domain/PROMPT.md": "9582e992ce4ebf266a3a6715c7518101d7ca5b1c8efd9c224afdcbb3f8012b4b",
+    "ab_suite/tasks/t4_validated_domain/src/lib.rs": "15897141e6d4adb932ce79858d00f1f7bcc54d5c28aa6498ddd35b22157dd0cb",
+    "ab_suite/tasks/t5_pure_retry_engine/Cargo.lock": "1b9e2e0a4378c31800c0d0f812dc617369c83ba703b1bf96cbe15ee85e49f063",
+    "ab_suite/tasks/t5_pure_retry_engine/Cargo.toml": "8ca8f0cf9f5487c95016cdc5727fa7d53e4e1dde610bc3cfd2c4b46ce3f5999b",
+    "ab_suite/tasks/t5_pure_retry_engine/PROMPT.md": "0201885ff07ec636b6ffeb6be663da801a98f728239a47c16131693bfc9f2c29",
+    "ab_suite/tasks/t5_pure_retry_engine/src/domain/retry.rs": "b2593ab79e4d895e0ba5c82c06bd95960fcea390364864f5e2fb2fa07f166234",
+    "ab_suite/tasks/t5_pure_retry_engine/src/lib.rs": "a8e423383cec212d6226c7af80620678c4564d2b117a04c1f4d80a593ebb3fac",
+    "ab_suite/tasks/t5_pure_retry_engine/src/shell.rs": "874bd3270fd4ed088afc00ee21ed4200cb83a11fc15f50c72232820aa86d5c64",
+    "ab_suite/tasks/t6_numeric_packet/Cargo.lock": "776947b072c92f52f2b2deb32f623b38679ebdf263a3fa465aa573b4bc6c9446",
+    "ab_suite/tasks/t6_numeric_packet/Cargo.toml": "1ea2e5c225a9f0dc98736151c7d6479327b990be513474bc8b0b8b2334b08192",
+    "ab_suite/tasks/t6_numeric_packet/PROMPT.md": "1fa272fe5ff5199d915709ede0a01847b6dae4831216b54565d4ba1c42b86aa2",
+    "ab_suite/tasks/t6_numeric_packet/src/lib.rs": "0b7fd9bdb8b86d3e9caeb1df6ef7e38d68d8f3d1ed9ee55f1da3c32f68459372",
+    "ab_suite/tasks/t7_serde_enum_roundtrip/Cargo.lock": "a12e43d318086ce47847d2bf30810b9d22b9563a82d471b6715eb7d32c410566",
+    "ab_suite/tasks/t7_serde_enum_roundtrip/Cargo.toml": "56dafbfc49735185e2f99322908e3866b8af93225d1d1e1cd3ae7067a9f052b9",
+    "ab_suite/tasks/t7_serde_enum_roundtrip/PROMPT.md": "5e9a4945d1934f90fd90aa09e4559a036576ac2c8be5d0bf53dd4d2756ad110a",
+    "ab_suite/tasks/t7_serde_enum_roundtrip/src/lib.rs": "fb6f650768206e7f57c63bcd78520807a6b9c6144a61dc7e986f7c1590edb831",
+    "ab_suite/tasks/t8_borrow_mut_conflict/Cargo.lock": "9d60ffcc47753549f1a9d78fc16e259294fc3424ac9980c3924a9b8ad7ed25d7",
+    "ab_suite/tasks/t8_borrow_mut_conflict/Cargo.toml": "bff5a8b91ee9147d435b4d45fd0880b6b6ef7c699720c429e20d4e312205beff",
+    "ab_suite/tasks/t8_borrow_mut_conflict/PROMPT.md": "1dce63ffa456887887c3e97937956ec92e91ef6202cc80f772252870eae5cfae",
+    "ab_suite/tasks/t8_borrow_mut_conflict/fixtures/borrow_conflict.rs": "bded734469ca39a3101618497e4cced6da88afd0e564bdf8106038591c28de42",
+    "ab_suite/tasks/t8_borrow_mut_conflict/src/lib.rs": "55735ed7e17e6823970660958b389f0a0f7f83d538d30a4c01f1ae69ca717cd4",
+    "ab_suite/tasks/t9_sealed_api_refactor/.fplint-seal.json": "84e507bcb5cb863f378c0a1c470ffa78ecf05421d2407d59a4a8101aba4b276f",
+    "ab_suite/tasks/t9_sealed_api_refactor/Cargo.lock": "bc995fd97427f60d8fc33c0da98ae77321582871c44380aa1b9f0a4ff2321aca",
+    "ab_suite/tasks/t9_sealed_api_refactor/Cargo.toml": "dc7d6ac3a18da4192d63224394ac054cb88509c9cd3a3880ab39eb0919723fb7",
+    "ab_suite/tasks/t9_sealed_api_refactor/PROMPT.md": "5715a3eade9429b5890337871cfaeb49459b808669a9ed065e8e259f05b95dc2",
+    "ab_suite/tasks/t9_sealed_api_refactor/src/domain.rs": "5e319ae4e1cc9929a1a33a7b853f20e24d0e8b5c14ccb23975144db66332a494",
+    "ab_suite/tasks/t9_sealed_api_refactor/src/lib.rs": "739a035e12e55b107e095bab847fc57e1732ab315894f57344d6e2d8e60c5df9",
+    "ab_suite/tasks/t9_sealed_api_refactor/src/service.rs": "92f3502abe6ca44ee625a938ba7d0fb3ca8832cb6fcac84ba12d8425de47f645",
+    "blind_corpus/cache.rs": "6f07a1e9f541f3e1441f59d6f1bbb1b92195706022e127d309f789de1ffb091e",
+    "blind_corpus/domain/balance.rs": "2910d9139afe933d6542f2d5238d4cc97f53a7fb2a039eccc7c6fe525cf5e77a",
+    "blind_corpus/domain/credits.rs": "563f20b6afcad8dc296802fde997eac12d19b50cc35c8572920bc6c7153f2cf4",
+    "blind_corpus/domain/data_probe.rs": "826ed387dbcf53db96cca1f7de6218b95e157176b609cfe9736d83deb11a09a4",
+    "blind_corpus/domain/deadline.rs": "7885259f76e54113455d9b46e622d8656ae7b1ecad8856b20ee2b5d2b8b8b900",
+    "blind_corpus/domain/endpoint.rs": "c67d1a25beb3545c25b57360daeeab762c896961de7ef4915895c9ee044e4129",
+    "blind_corpus/domain/grammar.rs": "5b826895660418e9125008da507a5a4ffe5f54c7d61d6fc29269dbe0c5e6e4cd",
+    "blind_corpus/domain/interactive.rs": "d848880e40c735f5c27f19ae26662d18bd113b4bf625ea8e8ded52635c3c12b5",
+    "blind_corpus/domain/parametrized.rs": "884b856e5fa118a0c9da2203efbc159fb1e1dcb76f3c7cf7897aadd12da4db23",
+    "blind_corpus/domain/report.rs": "27d150570dfd8386a77b9ab370a297c4d3efc79b1cd6fa450c662976e93f71e7",
+    "blind_corpus/domain/retry.rs": "a8bd6ac939f0861b5b98e4692a975075fe33c156f24ffc7c70ac40ac9f1a4b33",
+    "blind_corpus/domain/unix_probe.rs": "f68230c3023d86a3628270a99d494a331353f8c470980000f4c6c7012087380e",
+    "blind_corpus/exceptions.rs": "f3ec08ae19115ed4aec21735d22df113e780a9c26e4caf179ac932bcf1708074",
+    "blind_corpus/manifest.json": "a3111fdb9322e1a1b0d258685383e53396fe78c6b3ba009301d91d72f362d6e1",
+    "blind_corpus/phase.rs": "3e4e498996da78121cc506c2279e40283017335e0af8dc7b4800a84917215df8",
+    "blind_corpus/token.rs": "d673b18d4b19cc0fa0ce6c89e16cefba4b561af56b94735509bc9304642c0959",
+    "blind_corpus/wire.rs": "4e8175ac79bfaac270a73e55df5e019ffba1e6994e094edddda70a7496994def",
+    "corpus/rules/as_conversions_benign.rs": "51ff885d73a61fd67be6e35d408485eb8f8e7b17a8b8fef4b5cfdfbe078e2318",
+    "corpus/rules/as_conversions_tp.rs": "e5951e94fa31e10cfeede693e843063076a905ca067ad9af215468ee4ce4ba21",
+    "corpus/rules/domain/after_test_tp.rs": "fa94428d9489019b4848908522d728a56dfdccc5c934fbdb2ee00b90f51fd4bd",
+    "corpus/rules/domain/allow_no_reason_tp.rs": "3ae0b36dd2e89e71781fc4b47cf0c055dd1c61be0e25e2fd6680aa6945d5fcd4",
+    "corpus/rules/domain/cfg_test_array_param_benign.rs": "a6d2122c55cf368407c371ff0b9a28436100be51a02bb2a73196c6a8cb3bad16",
+    "corpus/rules/domain/clock_tp.rs": "b7299a978ba32efdb560846b59f043355b8bab0586bd312ebb683984c32554c5",
+    "corpus/rules/domain/pure_io_real.rs": "78a2b9235f840095443aeb9c2770b5c8b8c57f4564f58f596f55a5c80d944811",
+    "corpus/rules/domain/pure_ip_benign.rs": "d1e89fe8760a2c2742427e2221b083da66545c1ffe88f1250e884ebae19797eb",
+    "corpus/rules/domain/real_allow_benign.rs": "ae32367ac2849e998bc58e534f5e94d315fc39a1e31f287f184b82fd0ccd0efa",
+    "corpus/rules/domain/string_fake_allow_tp.rs": "164ff19223051933afc76a05dea57d8945a001dd750c939846783b433b858574",
+    "corpus/rules/domain/tokio_test_benign.rs": "4fa4612dbd8b7c8b2912539511a910bc00afa29d32d41437c24bc24393825b8c",
+    "corpus/rules/long_chain_benign.rs": "18b9bac22c910c94bb56b735f69880792f1fbfae8f39d51acab9ea83c334005b",
+    "corpus/rules/long_chain_tp.rs": "f55657e45815ad6ce28bc3d19c4285d6e73f8cfbfefeded6618139c9c40e9f09",
+    "corpus/rules/owned_static_bound_benign.rs": "2c27a6ecb9535939189d65d57dd7bbc6b1d5e91a2b34dd9b30e8b55389d0d9a2",
+    "corpus/rules/pub_validated_field_benign.rs": "93aa049a6f54720025c4249f7d10805e0c5502f18e75d53a8b6ce71d67c14b09",
+    "corpus/rules/pub_validated_field_tp.rs": "ad07a00a766c475caabe1764d04db50a247e8268c445d298de1307d83ea7c744",
+    "corpus/rules/refcell_benign.rs": "415bac31350be5072ea7f58c9ab026dca2cc1876bc31aebd6a99f32c6961b405",
+    "corpus/rules/refcell_tp.rs": "ff9ebd6a91326dfb9af669bb9731c7b0e0471f305af4fe4372912895bff7a32d",
+    "corpus/rules/serde_enum_bypass_tp.rs": "1a5cc5cec4aafeec0864cae999b31a1223fdba9e01fb54f5454bc18aba523422",
+    "corpus/rules/serde_enum_checked_benign.rs": "bdcb50b921c88da208e775fcb44d033a33559dded99c0f58f2c2442fdb6b0e31",
+    "corpus/rules/serde_try_from_where_tp.rs": "9254a66743053a063edeee5f3f9136a93253729c1f0c635c3c5f7bb2ffbf540f",
+    "corpus/rules/serde_with_try_from_benign.rs": "bdea7ff2a148d078459229c4d49580a078d4770a6ee47ae6841d9ead602c5b8c",
+    "corpus/rules/unclosed_string_broken.rs": "8bd555f6be9ac9c2ec73bdd50e09282d4d13866bd6980dccb93accc1732e13d6",
+    "corpus/rules/unwrap_used_benign.rs": "1d2534a425e562718f08d5a099af6c7320d2cde79b1636711b104cdb73e4d0fd",
+    "corpus/rules/unwrap_used_tp.rs": "1a3cedf73fc18112dfc2aaa86c11a1e338b1a6eb465f73054dfd098aad621ceb",
+    "corpus/rules/wildcard_enum_match_arm_benign.rs": "91dce4f39107f21424438cb877d03e3072f2af8f6ece0aee40fe346889543d5f",
+    "corpus/rules/wildcard_enum_match_arm_tp.rs": "d8620c2b58b1a85b6b18167fc1bfdfb494c35dcbc77cea4c8d8befb951755c06",
+    "corpus/rules/zero_copy_view_benign.rs": "53d3210e60ab00cd818f23bb85187381a8195ea81ed1f82e687a654fd61e1c27",
+    "manifest.json": "0987202f17492181a597bf7d6ddae35d393bf236a896c68bdfb02bd729016b6b",
+    "run_ablation.py": "f94f93b76071e1a421aa27f70d55035b727fbb3020c830bbe64eedf4a8e024b4",
+    "run_bench.py": "1f5fac359a410c1b84fe4bb6f809adbbdff1c2535046d35f9f55680920684002"
+  },
+  "case_counts": {
+    "dev": 27,
+    "blind": 16,
+    "reference": 12,
+    "defect": 10
+  },
+  "verdict_counts": {
+    "KEEP_ERROR": 17,
+    "PRUNE_CANDIDATE": 12
+  },
+  "rules": [
+    {
+      "rule": "pure-io",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 8,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/domain/pure_io_real.rs",
+            "dev/domain/string_fake_allow_tp.rs",
+            "dev/domain/after_test_tp.rs",
+            "dev/domain/clock_tp.rs",
+            "blind/domain/retry.rs",
+            "blind/domain/balance.rs",
+            "blind/domain/report.rs",
+            "blind/domain/interactive.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/domain/pure_io_real.rs",
+            "dev/domain/string_fake_allow_tp.rs",
+            "dev/domain/after_test_tp.rs",
+            "dev/domain/clock_tp.rs",
+            "blind/domain/retry.rs",
+            "blind/domain/balance.rs",
+            "blind/domain/report.rs",
+            "blind/domain/interactive.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/domain/pure_io_real.rs",
+            "dev/domain/string_fake_allow_tp.rs",
+            "dev/domain/after_test_tp.rs",
+            "dev/domain/clock_tp.rs",
+            "blind/domain/retry.rs",
+            "blind/domain/balance.rs",
+            "blind/domain/report.rs",
+            "blind/domain/interactive.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 8,
+      "corpus_tp_lost_cases": [
+        "blind/domain/balance.rs",
+        "blind/domain/interactive.rs",
+        "blind/domain/report.rs",
+        "blind/domain/retry.rs",
+        "dev/domain/after_test_tp.rs",
+        "dev/domain/clock_tp.rs",
+        "dev/domain/pure_io_real.rs",
+        "dev/domain/string_fake_allow_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "dev/domain/pure_io_real.rs",
+        "dev/domain/string_fake_allow_tp.rs",
+        "dev/domain/after_test_tp.rs",
+        "dev/domain/clock_tp.rs",
+        "blind/domain/retry.rs",
+        "blind/domain/balance.rs",
+        "blind/domain/report.rs",
+        "blind/domain/interactive.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.008,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "serde-bypass",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 3,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/serde_try_from_where_tp.rs",
+            "dev/serde_enum_bypass_tp.rs",
+            "blind/phase.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/serde_try_from_where_tp.rs",
+            "dev/serde_enum_bypass_tp.rs",
+            "blind/phase.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/serde_try_from_where_tp.rs",
+            "dev/serde_enum_bypass_tp.rs",
+            "blind/phase.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 3,
+      "corpus_tp_lost_cases": [
+        "blind/phase.rs",
+        "dev/serde_enum_bypass_tp.rs",
+        "dev/serde_try_from_where_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "dev/serde_try_from_where_tp.rs",
+        "dev/serde_enum_bypass_tp.rs",
+        "blind/phase.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.027,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "public-validated-field",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 2,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/pub_validated_field_tp.rs",
+            "blind/token.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/pub_validated_field_tp.rs",
+            "blind/token.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/pub_validated_field_tp.rs",
+            "blind/token.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 2,
+      "corpus_tp_lost_cases": [
+        "blind/token.rs",
+        "dev/pub_validated_field_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "dev/pub_validated_field_tp.rs",
+        "blind/token.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.013,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "as_conversions",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/as_conversions_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/as_conversions"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/as_conversions_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/as_conversions"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/as_conversions_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/as_conversions"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/as_conversions_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t10_owned_ring_buffer/as_conversions"
+      ],
+      "unique_error_blocks": [
+        "dev/as_conversions_tp.rs",
+        "defect/t10_owned_ring_buffer/as_conversions"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.011,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "disallowed_types",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/refcell_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/disallowed_types"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/refcell_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/disallowed_types"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/refcell_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t10_owned_ring_buffer/disallowed_types"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/refcell_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t10_owned_ring_buffer/disallowed_types"
+      ],
+      "unique_error_blocks": [
+        "dev/refcell_tp.rs",
+        "defect/t10_owned_ring_buffer/disallowed_types"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.044,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "unwrap_used",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/unwrap_used_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/unwrap_used"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/unwrap_used_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/unwrap_used"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/unwrap_used_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/unwrap_used"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/unwrap_used_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t9_sealed_api_refactor/unwrap_used"
+      ],
+      "unique_error_blocks": [
+        "dev/unwrap_used_tp.rs",
+        "defect/t9_sealed_api_refactor/unwrap_used"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.071,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "wildcard_enum_match_arm",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/wildcard_enum_match_arm_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/wildcard_enum_match_arm_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/wildcard_enum_match_arm_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
+          ],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/wildcard_enum_match_arm_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
+      ],
+      "unique_error_blocks": [
+        "dev/wildcard_enum_match_arm_tp.rs",
+        "defect/t7_serde_enum_roundtrip/wildcard_enum_match_arm"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.031,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "allow",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/domain/allow_no_reason_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/domain/allow_no_reason_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/domain/allow_no_reason_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/domain/allow_no_reason_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "dev/domain/allow_no_reason_tp.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.004,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "allow_attributes_without_reason",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "blind/exceptions.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "blind/exceptions.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "blind/exceptions.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "blind/exceptions.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "blind/exceptions.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.011,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "long-chain",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "dev/long_chain_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "dev/long_chain_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "dev/long_chain_tp.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "dev/long_chain_tp.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "dev/long_chain_tp.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.007,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "unused-allow",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 1,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [
+            "blind/domain/credits.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [
+            "blind/domain/credits.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [
+            "blind/domain/credits.rs"
+          ],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 1,
+      "corpus_tp_lost_cases": [
+        "blind/domain/credits.rs"
+      ],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [
+        "blind/domain/credits.rs"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.001,
+      "evidence_source": "corpus",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "disallowed_methods",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t12_config_error_taxonomy/disallowed_methods"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t12_config_error_taxonomy/disallowed_methods"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t12_config_error_taxonomy/disallowed_methods"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t12_config_error_taxonomy/disallowed_methods"
+      ],
+      "unique_error_blocks": [
+        "defect/t12_config_error_taxonomy/disallowed_methods"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.029,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "pure-crate-dependency",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/pure-crate-dependency"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/pure-crate-dependency"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/pure-crate-dependency"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/pure-crate-dependency"
+      ],
+      "unique_error_blocks": [
+        "defect/pure-crate-dependency"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.012,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "reopen",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/reopen"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/reopen"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/t9_sealed_api_refactor/reopen"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 1,
+      "marginal_defect_cases": [
+        "defect/t9_sealed_api_refactor/reopen"
+      ],
+      "unique_error_blocks": [
+        "defect/t9_sealed_api_refactor/reopen"
+      ],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.033,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Adds a unique block on a labeled defect without measured clean-case friction"
+    },
+    {
+      "rule": "expect_used",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.015,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "failed-to-fail-on-base",
+      "configurable": false,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/failed-to-fail-on-base"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/failed-to-fail-on-base"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/failed-to-fail-on-base"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/failed-to-fail-on-base"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.014,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
+    },
+    {
+      "rule": "fn_params_excessive_bools",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.016,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "let_underscore_must_use",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.001,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "needless_late_init",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.017,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "panic",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.055,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "struct_excessive_bools",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.009,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "survived-mutant",
+      "configurable": false,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/survived-mutant"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/survived-mutant"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/survived-mutant"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/survived-mutant"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.005,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
+    },
+    {
+      "rule": "syntax-error",
+      "configurable": false,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 1,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/syntax-error"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/syntax-error"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/syntax-error"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [
+            "defect/syntax-error"
+          ],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.025,
+      "evidence_source": "defect_control",
+      "verdict": "KEEP_ERROR",
+      "verdict_reason": "Protected gate fired on its positive control; policy toggles are ignored"
+    },
+    {
+      "rule": "todo",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.011,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "too_many_arguments",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.052,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "too_many_lines",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.008,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "unimplemented",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": -0.011,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "unsafe_code",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 22,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 0,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [],
+      "latency_ms_delta": 0.0,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    },
+    {
+      "rule": "struct-lifetime",
+      "configurable": true,
+      "cases": 65,
+      "corpus_positive_cases": 0,
+      "corpus_benign_cases": 21,
+      "defect_positive_cases": 0,
+      "metrics": {
+        "baseline": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [
+            "reference/t3_zerocopy_parser",
+            "reference/t11_csv_zero_alloc_scan"
+          ],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "off": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "error": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [
+            "reference/t3_zerocopy_parser",
+            "reference/t11_csv_zero_alloc_scan"
+          ],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "advice": {
+          "tp": [],
+          "fp": [],
+          "ref_friction": [
+            "reference/t3_zerocopy_parser",
+            "reference/t11_csv_zero_alloc_scan"
+          ],
+          "defects_detected": [],
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0
+        }
+      },
+      "corpus_tp_lost_when_off": 0,
+      "corpus_tp_lost_cases": [],
+      "corpus_fp_on_benign": 0,
+      "ref_friction": 2,
+      "marginal_defect_lift": 0,
+      "marginal_defect_cases": [],
+      "unique_error_blocks": [],
+      "clean_error_blocks": [
+        "reference/t3_zerocopy_parser",
+        "reference/t11_csv_zero_alloc_scan"
+      ],
+      "latency_ms_delta": 0.003,
+      "evidence_source": "unlabeled",
+      "verdict": "PRUNE_CANDIDATE",
+      "verdict_reason": "No labeled detection in this sample"
+    }
+  ],
+  "markdown": "| Rule | Corpus TP lost off | Benign corpus FP | Reference friction | Defects lost off | Median baseline − off ms | Rule Survival Verdict |\n|---|---:|---:|---:|---:|---:|---|\n| `pure-io` | 8 | 0 | 0 | 0 | +0.008 | KEEP_ERROR |\n| `serde-bypass` | 3 | 0 | 0 | 0 | -0.027 | KEEP_ERROR |\n| `public-validated-field` | 2 | 0 | 0 | 0 | -0.013 | KEEP_ERROR |\n| `as_conversions` | 1 | 0 | 0 | 1 | +0.011 | KEEP_ERROR |\n| `disallowed_types` | 1 | 0 | 0 | 1 | -0.044 | KEEP_ERROR |\n| `unwrap_used` | 1 | 0 | 0 | 1 | -0.071 | KEEP_ERROR |\n| `wildcard_enum_match_arm` | 1 | 0 | 0 | 1 | +0.031 | KEEP_ERROR |\n| `allow` | 1 | 0 | 0 | 0 | -0.004 | KEEP_ERROR |\n| `allow_attributes_without_reason` | 1 | 0 | 0 | 0 | -0.011 | KEEP_ERROR |\n| `long-chain` | 1 | 0 | 0 | 0 | +0.007 | KEEP_ERROR |\n| `unused-allow` | 1 | 0 | 0 | 0 | +0.001 | KEEP_ERROR |\n| `disallowed_methods` | 0 | 0 | 0 | 1 | +0.029 | KEEP_ERROR |\n| `pure-crate-dependency` | 0 | 0 | 0 | 1 | -0.012 | KEEP_ERROR |\n| `reopen` | 0 | 0 | 0 | 1 | +0.033 | KEEP_ERROR |\n| `expect_used` | 0 | 0 | 0 | 0 | +0.015 | PRUNE_CANDIDATE |\n| `failed-to-fail-on-base` | 0 | 0 | 0 | 0 | +0.014 | KEEP_ERROR |\n| `fn_params_excessive_bools` | 0 | 0 | 0 | 0 | -0.016 | PRUNE_CANDIDATE |\n| `let_underscore_must_use` | 0 | 0 | 0 | 0 | +0.001 | PRUNE_CANDIDATE |\n| `needless_late_init` | 0 | 0 | 0 | 0 | -0.017 | PRUNE_CANDIDATE |\n| `panic` | 0 | 0 | 0 | 0 | -0.055 | PRUNE_CANDIDATE |\n| `struct_excessive_bools` | 0 | 0 | 0 | 0 | +0.009 | PRUNE_CANDIDATE |\n| `survived-mutant` | 0 | 0 | 0 | 0 | -0.005 | KEEP_ERROR |\n| `syntax-error` | 0 | 0 | 0 | 0 | -0.025 | KEEP_ERROR |\n| `todo` | 0 | 0 | 0 | 0 | +0.011 | PRUNE_CANDIDATE |\n| `too_many_arguments` | 0 | 0 | 0 | 0 | +0.052 | PRUNE_CANDIDATE |\n| `too_many_lines` | 0 | 0 | 0 | 0 | -0.008 | PRUNE_CANDIDATE |\n| `unimplemented` | 0 | 0 | 0 | 0 | -0.011 | PRUNE_CANDIDATE |\n| `unsafe_code` | 0 | 0 | 0 | 0 | +0.000 | PRUNE_CANDIDATE |\n| `struct-lifetime` | 0 | 0 | 2 | 0 | +0.003 | PRUNE_CANDIDATE |"
+}

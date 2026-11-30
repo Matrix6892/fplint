@@ -1,0 +1,7 @@
+[package]
+name = "t11_csv_zero_alloc_scan"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]

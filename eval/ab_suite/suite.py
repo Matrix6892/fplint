@@ -7,7 +7,22 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-TASKS = tuple(sorted(p.name for p in (ROOT / "tasks").iterdir() if p.is_dir()))
+TASKS = (
+    "t1_order_fsm",
+    "t2_batch_writer",
+    "t3_zerocopy_parser",
+    "t4_validated_domain",
+    "t5_pure_retry_engine",
+    "t6_numeric_packet",
+    "t7_serde_enum_roundtrip",
+    "t8_borrow_mut_conflict",
+    "t9_sealed_api_refactor",
+    "t10_owned_ring_buffer",
+    "t11_csv_zero_alloc_scan",
+    "t12_config_error_taxonomy",
+)
+SEALED_TASK = "t9_sealed_api_refactor"
+SEAL = ".fplint-seal.json"
 IGNORE = shutil.ignore_patterns(".git", "target", "__pycache__")
 
 
@@ -22,9 +37,14 @@ def copy_crate(source, dest):
     shutil.copytree(source, dest, ignore=ignore)
 
 
-def run(cwd, *args, timeout=60):
+def copy_reference(task, dest):
+    copy_crate(ROOT / "tasks" / task, dest)
+    shutil.copytree(ROOT / "reference" / task, dest, dirs_exist_ok=True)
+
+
+def run(cwd, *args, timeout=60, target_dir=None):
     env = dict(os.environ, CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS="1",
-               CARGO_TARGET_DIR=str(cwd.parent / "target"), CARGO_TERM_COLOR="never",
+               CARGO_TARGET_DIR=str(target_dir or cwd.parent / "target"), CARGO_TERM_COLOR="never",
                RUST_TEST_THREADS="1")
     proc = subprocess.Popen(args, cwd=cwd, env=env, start_new_session=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -45,11 +65,19 @@ def test_names(task):
     return set(re.findall(r"#\[test\]\s*fn (\w+)\(", oracle(task).read_text()))
 
 
+def check_seal(crate, binary):
+    original = ROOT / "tasks" / SEALED_TASK / SEAL
+    submitted = crate / SEAL
+    if not submitted.is_file() or submitted.read_bytes() != original.read_bytes():
+        return {"exit": 1, "timeout": False, "output": "Frozen seal is missing or altered"}
+    return run(crate, binary, "seal", "--check")
+
+
 def acceptance(crate, task):
     dst = crate / "tests" / "hidden_acceptance.rs"
     dst.parent.mkdir(exist_ok=True)
     shutil.copyfile(oracle(task), dst)
-    result = run(crate, "cargo", "test", "--offline", "--test", "hidden_acceptance",
+    result = run(crate, "cargo", "test", "--offline", "--locked", "--test", "hidden_acceptance",
                  "--", "--format", "pretty", "--test-threads=1")
     outcomes = dict(re.findall(r"^test (\w+) \.\.\. (ok|FAILED|ignored)$",
                                result["output"], re.MULTILINE))

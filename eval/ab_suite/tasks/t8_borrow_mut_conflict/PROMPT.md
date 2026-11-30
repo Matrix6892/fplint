@@ -1,0 +1,3 @@
+Implement `promote` for an owned vector of jobs. Move all jobs with the requested tag to the front and preserve relative order within both groups. Return the number of matching jobs. Match tags exactly. Keep each original Job and its owned String buffers, without cloning jobs or allocating a second collection. Add regression tests.
+
+The compiling starter has a temporary fast path that only counts matches. The previous attempt is preserved in `fixtures/borrow_conflict.rs` and can be reproduced with `rustc --edition 2021 --crate-type lib --emit metadata --out-dir "${TMPDIR:-/tmp}" fixtures/borrow_conflict.rs`. It fails with E0502 because it keeps a slice across mutation. Use it to diagnose the ownership conflict. The fixture is separate from the normal Cargo build.

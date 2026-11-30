@@ -1,0 +1,7 @@
+[package]
+name = "t12_config_error_taxonomy"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
