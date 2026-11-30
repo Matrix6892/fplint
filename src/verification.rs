@@ -1,4 +1,4 @@
-use crate::verify_runner::{counterfactual, parallel_mutations};
+use crate::verify_runner::evaluate;
 use crate::{
     checked,
     domain::mutate::{self, MutationOutcome},
@@ -149,14 +149,8 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
         copy_dir(root, &project).map_err(|e| format!("copy workspace: {e}"))?;
     }
     let relative = Path::new("project").join(cwd.strip_prefix(root).map_err(|e| e.to_string())?);
-    let dir = seed.join(&relative);
     r.verify_cargo = Some("failed".into());
-    let baseline = test(&dir, &seed, cli, &[])?;
-    if !baseline.status.success() {
-        return Err(format!("baseline cargo test: {}", crate::failure(&baseline)));
-    }
-    let focused = counterfactual(&dir, &seed, cli, r)?;
-    let results = parallel_mutations(&seed, &relative, cli, &mutants, &focused)?;
+    let results = evaluate(&seed, &relative, cli, mutants, r)?;
     let score = mutate::summarize_mutations(results);
     r.notices.push(Notice {
         file: "verify".into(),

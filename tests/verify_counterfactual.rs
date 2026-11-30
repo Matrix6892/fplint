@@ -146,3 +146,10 @@ pub fn discount(n: u32) -> bool { n >= 10 && n <= 20 }
         assert!(old == &new, "changed {}", path.display());
     }
 }
+
+#[test]
+fn full_suite_failure_blocks_even_when_the_changed_test_kills_the_mutant() {
+    let legacy = "#[test] fn legacy() { assert!(!discount(10)); }";
+    let repo = Repo::new(&format!("{BASE} {legacy}"), &format!("{} {legacy}", fixed(10)));
+    assert!(repo.verify(2).contains("baseline cargo test"));
+}

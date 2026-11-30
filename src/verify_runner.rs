@@ -51,15 +51,7 @@ fn exact_test(dir: &Path, seed: &Path, cli: &Config, name: &str) -> Result<TestR
     }
 }
 
-pub(super) fn counterfactual(
-    dir: &Path,
-    seed: &Path,
-    cli: &Config,
-    r: &mut Report,
-) -> Result<Vec<String>, String> {
-    if r.regression_tests.is_empty() {
-        return Ok(Vec::new());
-    }
+fn candidate_tests(dir: &Path, seed: &Path, cli: &Config, r: &Report) -> Result<Vec<String>, String> {
     let listed = test(dir, seed, cli, &["--", "--list"])?;
     if !listed.status.success() {
         return Err(crate::failure(&listed));
@@ -72,79 +64,146 @@ pub(super) fn counterfactual(
             TestRun::Inconclusive(reason) => return Err(format!("candidate test {name}: {reason}")),
         }
     }
-    let base = seed.with_file_name("base");
-    clone_seed(seed, &base)?;
-    let prior = base.join(dir.strip_prefix(seed).map_err(|e| e.to_string())?);
-    install_prior(&prior, r).map_err(|e| e.to_string())?;
-    for name in &names {
-        let regression =
-            mutate::counterfactual_result(exact_test(&prior, &base, cli, name)?, TestRun::Passed);
+    Ok(names)
+}
+
+fn baseline(dir: &Path, root: &Path, cli: &Config) -> Result<(), String> {
+    let out = test(dir, root, cli, &[])?;
+    if !out.status.success() {
+        return Err(format!("baseline cargo test: {}", crate::failure(&out)));
+    }
+    Ok(())
+}
+
+type Comparisons = Vec<(String, CounterfactualResult)>;
+type Results = Vec<(Mutant, MutationOutcome)>;
+
+enum Job {
+    FullSuite,
+    CompareBase,
+    Mutate(Mutant),
+}
+
+#[derive(Default)]
+struct Evidence {
+    comparisons: Comparisons,
+    mutants: Results,
+}
+
+impl Job {
+    fn observe(
+        &self,
+        dir: &Path,
+        worker: &Path,
+        cli: &Config,
+        names: &[String],
+        report: &Report,
+        evidence: &mut Evidence,
+    ) -> Result<(), String> {
+        match self {
+            Self::FullSuite => baseline(dir, worker, cli)?,
+            Self::CompareBase => {
+                install_prior(dir, report).map_err(|e| e.to_string())?;
+                for name in names {
+                    let base = exact_test(dir, worker, cli, name)?;
+                    evidence
+                        .comparisons
+                        .push((name.clone(), mutate::counterfactual_result(base, TestRun::Passed)));
+                }
+            }
+            Self::Mutate(mutant) => {
+                let path = dir.join(&mutant.file);
+                let src = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                let edited = mutant.apply(&src);
+                if edited == src {
+                    return Err(format!("mutant source changed: {}", mutant.file));
+                }
+                fs::write(path, edited).map_err(|e| e.to_string())?;
+                evidence
+                    .mutants
+                    .push((mutant.clone(), mutant_outcome(dir, worker, cli, names)?));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Every queued job starts from the same prebuilt candidate. The thread budget covers
+/// the full-suite baseline and I₀ as well as mutants. Publish evidence only after all complete.
+pub(super) fn evaluate(
+    seed: &Path,
+    relative: &Path,
+    cli: &Config,
+    mutants: Vec<Mutant>,
+    r: &mut Report,
+) -> Result<Results, String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dir = seed.join(relative);
+    let mut jobs = Vec::new();
+    let names = if r.regression_tests.is_empty() {
+        baseline(&dir, seed, cli)?;
+        Vec::new()
+    } else {
+        let selected = candidate_tests(&dir, seed, cli, r)?;
+        jobs.extend([Job::FullSuite, Job::CompareBase]);
+        selected
+    };
+    jobs.extend(mutants.into_iter().map(Job::Mutate));
+    let lanes = cli
+        .jobs
+        .map_or_else(
+            || std::thread::available_parallelism().map_or(1, |n| n.get().min(4)),
+            |n| usize::from(n.get()),
+        )
+        .min(jobs.len());
+    let cursor = AtomicUsize::new(0);
+    let run_lane = |lane| -> Result<Evidence, String> {
+        let worker = seed.with_file_name(format!("worker-{lane}"));
+        let dir = worker.join(relative);
+        let mut evidence = Evidence::default();
+        while let Some(job) = jobs.get(cursor.fetch_add(1, Ordering::Relaxed)) {
+            clone_seed(seed, &worker)?;
+            if let Err(reason) = job.observe(&dir, &worker, cli, &names, r, &mut evidence) {
+                cursor.store(jobs.len(), Ordering::Relaxed);
+                return Err(reason);
+            }
+            fs::remove_dir_all(&worker).map_err(|e| e.to_string())?;
+        }
+        Ok(evidence)
+    };
+    let mut observed = std::thread::scope(|scope| -> Result<Evidence, String> {
+        let mut handles = Vec::new();
+        for lane in 0..lanes {
+            handles.push(
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || run_lane(lane))
+                    .map_err(|e| format!("start verification worker: {e}"))?,
+            );
+        }
+        let mut all = Evidence::default();
+        for handle in handles {
+            let batch = handle.join().map_err(|_| "verification worker failed")??;
+            all.comparisons.extend(batch.comparisons);
+            all.mutants.extend(batch.mutants);
+        }
+        Ok(all)
+    })?;
+    for (name, regression) in observed.comparisons {
         if regression == CounterfactualResult::FailedToFailOnBase
             && cli.flags.contains(&crate::Flag::Counterfactual)
         {
-            r.findings.push(Finding::source("counterfactual", 1, Principle::P1, "failed-to-fail-on-base",
-                format!("FailedToFailOnBase: test {name} still passes on base {} → test does not reproduce the bug!", cli.base), &[]));
+            let mut finding = Finding::source("counterfactual", 1, Principle::P1, "failed-to-fail-on-base",
+                format!("FailedToFailOnBase: test {name} still passes on base {} → test does not reproduce the bug!", cli.base), &[]);
+            finding.stable_id = crate::report::stable_id(&finding.rule, &finding.file, &name);
+            r.findings.push(finding);
         }
         r.notices.push(Notice {
             file: "counterfactual".into(),
             message: format!("test {name}: {regression:?}"),
         });
     }
-    Ok(names)
-}
-
-type Results = Vec<(Mutant, MutationOutcome)>;
-
-pub(super) fn parallel_mutations(
-    seed: &Path,
-    relative: &Path,
-    cli: &Config,
-    mutants: &[Mutant],
-    focused: &[String],
-) -> Result<Results, String> {
-    if mutants.is_empty() {
-        return Ok(Vec::new());
-    }
-    let jobs = cli
-        .jobs
-        .map_or_else(
-            || std::thread::available_parallelism().map_or(1, |n| n.get().min(4)),
-            |n| usize::from(n.get()),
-        )
-        .min(mutants.len());
-    std::thread::scope(|scope| {
-        let mut handles = Vec::new();
-        for lane in 0..jobs {
-            let worker_thread = std::thread::Builder::new()
-                .spawn_scoped(scope, move || {
-                    let worker = seed.with_file_name(format!("worker-{lane}"));
-                    let mut results = Vec::new();
-                    for mutant in mutants.iter().skip(lane).step_by(jobs) {
-                        clone_seed(seed, &worker)?;
-                        let dir = worker.join(relative);
-                        let path = dir.join(&mutant.file);
-                        let src = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-                        let edited = mutant.apply(&src);
-                        if edited == src {
-                            return Err(format!("mutant source changed: {}", mutant.file));
-                        }
-                        fs::write(path, edited).map_err(|e| e.to_string())?;
-                        results.push((mutant.clone(), mutant_outcome(&dir, &worker, cli, focused)?));
-                        fs::remove_dir_all(&worker).map_err(|e| e.to_string())?;
-                    }
-                    Ok(results)
-                })
-                .map_err(|e| format!("start mutation worker: {e}"))?;
-            handles.push(worker_thread);
-        }
-        let mut results = Vec::new();
-        for handle in handles {
-            let batch: Result<Results, String> = handle.join().map_err(|_| "mutation worker failed")?;
-            results.extend(batch?);
-        }
-        results.sort_by(|a, b| a.0.id.cmp(&b.0.id));
-        Ok(results)
-    })
+    observed.mutants.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+    Ok(observed.mutants)
 }
 
 fn mutant_outcome(
