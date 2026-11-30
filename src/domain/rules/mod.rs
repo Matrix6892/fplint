@@ -9,7 +9,9 @@ pub mod validation;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use tokens::{is_path_sep, item_end, matching_close, production_code};
+pub(crate) use tokens::{
+    cfg_test_child_files, is_path_sep, item_end, matching_close, production_code,
+};
 
 use super::lexer::{lex_full, Comment};
 use super::report::{Finding, Principle};

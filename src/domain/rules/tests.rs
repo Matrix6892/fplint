@@ -465,3 +465,33 @@ fn silent_ok_discard_catches_let_underscore_ok_bypass() {
     let good = "fn f(rx: Rx) {\n    if let Some(v) = rx.recv().ok() { use_it(v); }\n    let _ = 1;\n}";
     assert!(rules("src/main.rs", good).is_empty());
 }
+
+#[test]
+fn cfg_test_child_files_excludes_out_of_line_test_modules() {
+    let sources = vec![
+        (
+            "crates/api/src/server/mod.rs".into(),
+            "mod routes;\n#[cfg(test)]\nmod tests;\n".into(),
+        ),
+        ("crates/api/src/server/routes.rs".into(), "pub fn ok() {}".into()),
+        ("crates/api/src/server/tests.rs".into(), "struct Fake;".into()),
+        (
+            "crates/api/src/server/tests/helpers.rs".into(),
+            "struct Helper;".into(),
+        ),
+        (
+            "crates/workflow/src/lib.rs".into(),
+            "#[cfg(all(unix, test))]\npub(crate) mod unit_helpers;\n".into(),
+        ),
+        ("crates/workflow/src/unit_helpers.rs".into(), "fn h() {}".into()),
+        ("src/foo.rs".into(), "#[cfg(test)] mod fakes;\n".into()),
+        ("src/foo/fakes.rs".into(), "struct F;".into()),
+    ];
+    let excluded = cfg_test_child_files(&sources);
+    assert!(excluded.contains("crates/api/src/server/tests.rs"));
+    assert!(excluded.contains("crates/api/src/server/tests/helpers.rs"));
+    assert!(excluded.contains("crates/workflow/src/unit_helpers.rs"));
+    assert!(excluded.contains("src/foo/fakes.rs"));
+    assert!(!excluded.contains("crates/api/src/server/routes.rs"));
+    assert!(!excluded.contains("crates/api/src/server/mod.rs"));
+}

@@ -19,6 +19,17 @@ const COMMON_METHODS: &[&str] = &[
     "to_string", "to_owned", "fmt", "eq", "cmp", "hash", "drop", "read", "write", "run",
     "parse", "build", "check", "start", "end", "first", "last", "sort", "dedup", "extend",
     "clear", "drain", "retain", "split", "trim", "join", "lines", "chars", "bytes",
+    "create", "create_new", "open", "append", "truncate", "write_all", "flush",
+    "read_to_string", "read_to_end", "lock", "try_lock", "unlock", "send", "try_send",
+    "recv", "try_recv", "spawn", "wait", "kill", "status", "output", "arg", "args",
+    "env", "envs", "current_dir", "stdin", "stdout", "stderr", "exists", "is_file",
+    "is_dir", "metadata", "set_permissions", "mode", "set_mode", "is_some", "is_none",
+    "is_ok", "is_err", "ok_or", "ok_or_else", "map_err", "and_then", "or_else",
+    "unwrap_or", "unwrap_or_else", "unwrap_or_default", "as_deref", "as_bytes",
+    "as_slice", "into_inner", "get_or_init", "fetch_add", "fetch_sub", "load", "store",
+    "compare_exchange", "min", "max", "clamp", "starts_with", "ends_with",
+    "strip_prefix", "strip_suffix", "replace", "find", "position", "any", "all",
+    "fold", "zip", "enumerate", "take", "skip", "rev", "cloned", "copied",
 ];
 
 struct CallIndices {
@@ -42,10 +53,12 @@ impl CallIndices {
                 key.push(ty.clone());
                 idx.by_file_impl
                     .insert((n.file.clone(), ty.clone(), n.name.clone()), n.id);
-                idx.methods_by_name
-                    .entry(n.name.clone())
-                    .or_default()
-                    .push(n.id);
+                if has_self_receiver(&n.signature) {
+                    idx.methods_by_name
+                        .entry(n.name.clone())
+                        .or_default()
+                        .push(n.id);
+                }
             } else {
                 idx.by_file_free
                     .entry((n.file.clone(), n.name.clone()))
@@ -82,9 +95,14 @@ pub(super) fn resolve_calls(files: &[FileData], nodes: &mut [FnNode]) {
         for (caller_id, body) in &fd.fn_bodies {
             let caller_impl = nodes[*caller_id].impl_target.clone();
             let caller_scope = nodes[*caller_id].module_path.clone();
-            for (target, line) in
-                scan_body_calls(fd, body.clone(), &caller_scope, caller_impl.as_deref(), &idx)
-            {
+            for (target, line) in scan_body_calls(
+                fd,
+                body.clone(),
+                &caller_scope,
+                caller_impl.as_deref(),
+                nodes,
+                &idx,
+            ) {
                 if target != *caller_id {
                     edges.push((*caller_id, target, line));
                 }
@@ -111,6 +129,7 @@ fn scan_body_calls(
     body: Range<usize>,
     caller_scope: &[String],
     caller_impl: Option<&str>,
+    nodes: &[FnNode],
     idx: &CallIndices,
 ) -> Vec<(usize, usize)> {
     let s = &fd.syntax;
@@ -140,7 +159,11 @@ fn scan_body_calls(
             } else if !COMMON_METHODS.contains(&name) {
                 if let Some(ids) = idx.methods_by_name.get(name) {
                     if ids.len() == 1 {
-                        hits.push((ids[0], line));
+                        if let Some(target_node) = nodes.get(ids[0]) {
+                            if can_reach_method(fd, target_node) {
+                                hits.push((ids[0], line));
+                            }
+                        }
                     }
                 }
             }
@@ -163,6 +186,88 @@ fn scan_body_calls(
         }
     }
     hits
+}
+
+fn has_self_receiver(signature: &str) -> bool {
+    let bytes = signature.as_bytes();
+    let mut i = 0;
+    let mut angles = 0usize;
+    let mut open = None;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'<' => angles += 1,
+            b'>' if i == 0 || bytes[i - 1] != b'-' => angles = angles.saturating_sub(1),
+            b'(' if angles == 0 => {
+                open = Some(i + 1);
+                break;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let Some(start) = open else {
+        return false;
+    };
+    let rest = &signature[start..];
+    let mut depth = 0usize;
+    let mut first_param_end = rest.len();
+    for (pos, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' | '<' => depth += 1,
+            ')' if depth == 0 => {
+                first_param_end = pos;
+                break;
+            }
+            ')' | ']' | '}' | '>' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                first_param_end = pos;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let first = &rest[..first_param_end];
+    let mut cur = 0;
+    let fbytes = first.as_bytes();
+    while cur < fbytes.len() {
+        if fbytes[cur].is_ascii_alphabetic() || fbytes[cur] == b'_' {
+            let word_start = cur;
+            while cur < fbytes.len()
+                && (fbytes[cur].is_ascii_alphanumeric() || fbytes[cur] == b'_')
+            {
+                cur += 1;
+            }
+            if &first[word_start..cur] == "self" {
+                let tail = first[cur..].trim_start();
+                if !tail.starts_with("::") {
+                    return true;
+                }
+            }
+        } else {
+            cur += 1;
+        }
+    }
+    false
+}
+
+fn crate_root_prefix(file: &str) -> &str {
+    if let Some((prefix, _)) = file.split_once("/src/") {
+        prefix
+    } else if file.starts_with("src/") {
+        ""
+    } else {
+        file.rsplit_once('/').map_or("", |(dir, _)| dir)
+    }
+}
+
+fn can_reach_method(fd: &FileData, target: &FnNode) -> bool {
+    if crate_root_prefix(&fd.file) == crate_root_prefix(&target.file) {
+        return true;
+    }
+    let Some(ty) = target.impl_target.as_deref() else {
+        return false;
+    };
+    fd.syntax.tokens.iter().any(|tok| tok.text == ty)
 }
 
 fn resolve_path_call(

@@ -1,6 +1,7 @@
 //! Shared token-stream bracket matching and production-code filtering for `rules`.
 
-use crate::domain::lexer::{Comment, Token};
+use crate::domain::lexer::{lex_full, Comment, Token};
+use std::collections::BTreeSet;
 
 pub(crate) fn is_path_sep<S: AsRef<str>>(tokens: &[Token<S>], at: usize) -> bool {
     let colon = |index: usize| tokens.get(index).is_some_and(|t| t.is_punct(':'));
@@ -175,4 +176,100 @@ pub(crate) fn item_end<S: AsRef<str>>(tokens: &[Token<S>], from: usize) -> usize
         }
     }
     tokens.len()
+}
+
+/// Resolve out-of-line child files declared behind `#[cfg(test)] mod <name>;`.
+pub(crate) fn cfg_test_child_files(sources: &[(String, String)]) -> BTreeSet<String> {
+    let mut exact = BTreeSet::new();
+    let mut prefixes = Vec::new();
+    for (file, src) in sources {
+        let mut tokens = lex_full(src).tokens;
+        index_closes(&mut tokens);
+        let base = module_child_base(file);
+        let mut mod_stack: Vec<(usize, String)> = Vec::new();
+        let mut i = 0;
+        while let Some(t) = tokens.get(i) {
+            while mod_stack.last().is_some_and(|(end, _)| i >= *end) {
+                mod_stack.pop();
+            }
+            if t.is_ident("mod") {
+                if let (Some(name), Some(brace)) = (
+                    tokens.get(i + 1).and_then(Token::ident),
+                    tokens.get(i + 2).filter(|tok| tok.is_punct('{')),
+                ) {
+                    let _ = brace;
+                    mod_stack.push((matching_close(&tokens, i + 2) + 1, name.to_owned()));
+                }
+            }
+            let is_outer_attr = t.is_punct('#') && tokens.get(i + 1).is_some_and(|n| n.is_punct('['));
+            if is_outer_attr {
+                let end = matching_close(&tokens, i + 1);
+                if test_attribute(tokens.get(i + 2..end).unwrap_or(&[])) {
+                    if let Some(child) = out_of_line_mod_after(&tokens, end + 1) {
+                        let mut stem = base.clone();
+                        for (_, seg) in &mod_stack {
+                            push_path_seg(&mut stem, seg);
+                        }
+                        push_path_seg(&mut stem, child);
+                        exact.insert(format!("{stem}.rs"));
+                        prefixes.push(format!("{stem}/"));
+                    }
+                }
+            }
+            i += 1;
+        }
+    }
+    sources
+        .iter()
+        .filter(|(file, _)| {
+            exact.contains(file) || prefixes.iter().any(|prefix| file.starts_with(prefix))
+        })
+        .map(|(file, _)| file.clone())
+        .collect()
+}
+
+fn module_child_base(file: &str) -> String {
+    let normalized = file.replace('\\', "/");
+    let (dir, fname) = match normalized.rsplit_once('/') {
+        Some((d, f)) => (d, f),
+        None => ("", normalized.as_str()),
+    };
+    let stem = fname.strip_suffix(".rs").unwrap_or(fname);
+    if matches!(stem, "lib" | "main" | "mod") {
+        dir.to_owned()
+    } else if dir.is_empty() {
+        stem.to_owned()
+    } else {
+        format!("{dir}/{stem}")
+    }
+}
+
+fn push_path_seg(base: &mut String, seg: &str) {
+    if !base.is_empty() {
+        base.push('/');
+    }
+    base.push_str(seg);
+}
+
+fn out_of_line_mod_after<S: AsRef<str>>(tokens: &[Token<S>], mut i: usize) -> Option<&str> {
+    while let Some(t) = tokens.get(i) {
+        if t.is_punct('#') && tokens.get(i + 1).is_some_and(|n| n.is_punct('[')) {
+            i = matching_close(tokens, i + 1) + 1;
+            continue;
+        }
+        if t.is_ident("pub") {
+            i += 1;
+            if tokens.get(i).is_some_and(|n| n.is_punct('(')) {
+                i = matching_close(tokens, i) + 1;
+            }
+            continue;
+        }
+        break;
+    }
+    if tokens.get(i).is_some_and(|t| t.is_ident("mod"))
+        && tokens.get(i + 2).is_some_and(|t| t.is_punct(';'))
+    {
+        return tokens.get(i + 1).and_then(Token::ident);
+    }
+    None
 }

@@ -105,3 +105,26 @@ fn graph_renders_valid_json_and_compact_within_budget() {
     let sym_json = render::render_target(&graph, "src/domain/order.rs:3", &Format::Json, 200, true).unwrap();
     assert_eq!(json::parse(&sym_json).unwrap().items().len(), 1);
 }
+
+#[test]
+fn method_calls_do_not_collide_with_associated_fns_or_unrelated_crates() {
+    let sources = vec![
+        (
+            "crates/adapters/src/skills.rs".into(),
+            "pub struct SkillsFile;\nimpl SkillsFile {\n    pub fn create(p: &str) { let _ = std::fs::write(p, b\"\"); }\n    pub fn flush_remote_cache(&self) { let _ = std::fs::remove_file(\"x\"); }\n}\n".into(),
+        ),
+        (
+            "crates/core/src/trace.rs".into(),
+            "pub struct Local;\nimpl Local {\n    pub fn run(&self, b: Builder) {\n        let _ = b.create(true);\n        let _ = b.flush_remote_cache();\n    }\n}\n".into(),
+        ),
+        (
+            "crates/core/src/uses_adapter.rs".into(),
+            "use adapters::SkillsFile;\npub fn trigger(s: &SkillsFile) {\n    s.flush_remote_cache();\n}\n".into(),
+        ),
+    ];
+    let graph = ProjectGraph::build(&sources, &default_pure(), &SealManifest::default());
+    let leaks = graph.transitive_pure_leaks();
+    assert_eq!(leaks.len(), 1, "{leaks:?}");
+    assert_eq!(leaks[0].file, "crates/core/src/uses_adapter.rs");
+    assert_eq!(leaks[0].callee, "skills::SkillsFile::flush_remote_cache");
+}

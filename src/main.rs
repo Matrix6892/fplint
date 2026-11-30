@@ -550,12 +550,16 @@ fn scan(
 }
 
 fn check_sources(
-    sources: Vec<(String, String)>,
+    mut sources: Vec<(String, String)>,
     cli: &Config,
     settings: &Settings,
     r: &mut Report,
     snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
+    let test_children = rules::cfg_test_child_files(&sources);
+    if !test_children.is_empty() {
+        sources.retain(|(name, _)| !test_children.contains(name));
+    }
     let options = settings.options();
     let cross_try_from: Vec<String> = if sources.len() > 1 {
         let mut all = BTreeSet::new();
@@ -673,7 +677,8 @@ fn collect_files(
                 let name = entry.file_name();
                 let s = name.to_str().ok_or("non-UTF8 directory entry")?;
                 if !s.starts_with('.')
-                    && s != "target" && (with_tests || !matches!(s, "tests"|"benches"|"examples"))
+                    && s != "target"
+                    && (with_tests || !matches!(s, "tests" | "tests.rs" | "benches" | "examples"))
                 {
                     let child = entry.path();
                     pending.push(
