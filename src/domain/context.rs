@@ -4,6 +4,7 @@ use super::{
     args::Format,
     config::PureConfig,
     diff::syntax::Syntax,
+    graph::render::ContextGraphInfo,
     json, rules,
     seal::{self, SealManifest},
 };
@@ -287,6 +288,18 @@ pub fn packet(
     budget: usize,
     format: &Format,
 ) -> Result<String, PacketError> {
+    packet_with_graph(outline, line, sources, pure, budget, format, None)
+}
+
+pub fn packet_with_graph(
+    outline: &Outline,
+    line: usize,
+    sources: &[(String, String)],
+    pure: &PureConfig,
+    budget: usize,
+    format: &Format,
+    graph_info: Option<&ContextGraphInfo>,
+) -> Result<String, PacketError> {
     let e = outline
         .items
         .iter()
@@ -339,6 +352,16 @@ pub fn packet(
         }
     }
     fields.extend(outline.obligations.iter().cloned());
+    if let Some(info) = graph_info {
+        fields.push(info.effect_line.clone());
+        if let Some(callers) = &info.callers_line {
+            fields.push(callers.clone());
+        }
+        if let Some(callees) = &info.callees_line {
+            fields.push(callees.clone());
+        }
+        fields.extend(info.cross_file_types.iter().cloned());
+    }
     let limit = budget.min(200) * 4;
     let mut accepted = Vec::new();
     for field in fields {

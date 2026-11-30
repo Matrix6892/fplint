@@ -7,7 +7,7 @@ pub const CONFIG_TEMPLATE: &str = r#"profile = "autoregressive"
 exclude = ["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]
 pure_dirs = ["domain", "core"]
 pure_crates = ["domain", "core"]
-forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom"]
+forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom", "quinn", "mio", "socket2", "async_std", "smol", "axum", "tempfile", "fastrand"]
 chain_limit = 4
 token_budget = 160
 
@@ -73,17 +73,7 @@ impl Settings {
             pure: PureConfig {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),
-                forbidden_io_crates: names(&[
-                    "tokio",
-                    "reqwest",
-                    "hyper",
-                    "ureq",
-                    "sqlx",
-                    "rusqlite",
-                    "diesel",
-                    "rand",
-                    "getrandom",
-                ]),
+                forbidden_io_crates: names(super::rules::DEFAULT_IO_CRATES),
             },
             chain_limit: 4,
             token_budget: 160,
@@ -99,6 +89,7 @@ impl Settings {
         super::rules::Options {
             pure_names: self.pure.pure_dirs.clone(),
             chain_limit: self.chain_limit,
+            forbidden_io_crates: self.pure.forbidden_io_crates.clone(),
         }
     }
 
@@ -130,9 +121,8 @@ impl Settings {
     pub fn apply_rules(&self, findings: &mut Vec<Finding>) {
         findings.retain_mut(|f| match self.rules.get(&f.rule) {
             _ if matches!(f.rule.as_str(), "syntax-error" | "survived-mutant" | "failed-to-fail-on-base") => true,
-            None if self.profile == Profile::Autoregressive
-                && matches!(f.rule.as_str(), "struct-lifetime" | "long-chain") =>
-            {
+            None if self.profile == Profile::Autoregressive && f.rule == "struct-lifetime" => false,
+            None if self.profile == Profile::Autoregressive && f.rule == "long-chain" => {
                 f.severity = Severity::Advice;
                 true
             }

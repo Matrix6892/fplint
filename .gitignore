@@ -1,3 +1,4 @@
 /target
 *.jsonl
 .DS_Store
+.fplint-seal.lock

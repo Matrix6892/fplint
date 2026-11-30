@@ -13,6 +13,7 @@ pub enum Action {
     Obligations,
     Map,
     Context(String),
+    Graph(Option<String>),
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum SealAction {
@@ -40,7 +41,7 @@ pub enum Scope {
 pub const HELP: &str = "\
 fplint — clippy и собственные правила, одна строка на нарушение
 
-Запуск: fplint [check|doctor|init|seal|obligations|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
+Запуск: fplint [check|doctor|init|seal|obligations|map|context|graph|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
 
   --no-clippy    только собственные правила (миллисекунды, без компиляции)
   --pure ИМЯ     каталог или модуль с чистым кодом; можно повторять
@@ -57,6 +58,7 @@ fplint — clippy и собственные правила, одна строк�
   seal [paths…] | seal --check | seal --reopen NAME --reason WHY
   map [paths…] [--format compact|json]
   context FILE:LINE [--budget N] [--format compact|json]
+  graph [SYMBOL|FILE:LINE|PATH] [--budget N] [--full] [--format compact|json]
   obligations [paths…] [--format compact|json]
   verify [--mutate] [--counterfactual] [--jobs N]
   -h, --help     эта справка
@@ -144,6 +146,16 @@ fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Resul
         Some("context") => {
             rest.next();
             Action::Context(rest.next().ok_or("context requires FILE:LINE")?.clone())
+        }
+        Some("graph") => {
+            rest.next();
+            let has_target = rest.peek().is_some_and(|s| !s.starts_with('-'));
+            let target = if has_target {
+                rest.next().cloned()
+            } else {
+                None
+            };
+            Action::Graph(target)
         }
         Some("check") => {
             rest.next();

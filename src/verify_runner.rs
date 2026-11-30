@@ -46,7 +46,7 @@ fn exact_test(cargo: &Cargo, dir: &Path, seed: &Path, cli: &Config, name: &str) 
         Ok(MutationOutcome::TimedOut) => Err(format!("test {name} timed out")),
         Err(reason) => Err(reason),
         Ok(MutationOutcome::Killed | MutationOutcome::Uncompilable) => {
-            Ok(TestRun::Inconclusive(crate::failure(&out)))
+            Ok(TestRun::Inconclusive(out.failure_summary()))
         }
     }
 }
@@ -59,8 +59,8 @@ fn candidate_tests(
     r: &Report,
 ) -> Result<Vec<String>, String> {
     let listed = cargo.test(dir, seed, cli, &["--", "--list"])?;
-    if !listed.status.success() {
-        return Err(crate::failure(&listed));
+    if !listed.success() {
+        return Err(listed.failure_summary());
     }
     let names = exact_names(&String::from_utf8_lossy(&listed.stdout), &r.regression_tests)?;
     for name in &names {
@@ -75,8 +75,8 @@ fn candidate_tests(
 
 fn baseline(cargo: &Cargo, dir: &Path, root: &Path, cli: &Config) -> Result<(), String> {
     let out = cargo.test(dir, root, cli, &[])?;
-    if !out.status.success() {
-        return Err(format!("baseline cargo test: {}", crate::failure(&out)));
+    if !out.success() {
+        return Err(format!("baseline cargo test: {}", out.failure_summary()));
     }
     Ok(())
 }
@@ -87,6 +87,7 @@ type Results = Vec<(Mutant, MutationOutcome)>;
 enum Job {
     FullSuite,
     CompareBase,
+    CheckCandidate,
     Mutate { index: usize, schema: Option<usize> },
 }
 
@@ -128,7 +129,13 @@ struct SchemaPlan {
 }
 
 impl SchemaPlan {
-    fn compile(seed: &Path, relative: &Path, cargo: &Cargo, mutants: &[Mutant]) -> Result<Self, String> {
+    fn compile(
+        seed: &Path,
+        relative: &Path,
+        cargo: &Cargo,
+        cli: &Config,
+        mutants: &[Mutant],
+    ) -> Result<Self, String> {
         let mut plan = Self {
             batches: Vec::new(),
             membership: BTreeMap::new(),
@@ -169,7 +176,7 @@ impl SchemaPlan {
                 ids.extend(edits.iter().map(|edit| edit.id));
                 fs::write(path, mutate::instrument(&source, edits)).map_err(|e| e.to_string())?;
             }
-            let Some(binaries) = cargo.compile(&root, relative)? else {
+            let Some(binaries) = cargo.compile(&root, relative, cli)? else {
                 continue;
             };
             // Compare the inactive schema to the passing candidate before trusting it.
@@ -197,24 +204,26 @@ pub(super) fn evaluate(
     r: &mut Report,
 ) -> Result<Results, String> {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let control = seed.with_file_name("control");
-    clone_seed(seed, &control)?;
-    let dir = control.join(relative);
     let mut jobs = Vec::new();
     let names = if r.regression_tests.is_empty() {
         Vec::new()
     } else {
+        let control = seed.with_file_name("control");
+        clone_seed(seed, &control)?;
+        let dir = control.join(relative);
         let selected = candidate_tests(cargo, &dir, &control, cli, r)?;
         jobs.extend([Job::FullSuite, Job::CompareBase]);
         selected
     };
-    let plan = SchemaPlan::compile(seed, relative, cargo, &mutants)?;
+    let plan = SchemaPlan::compile(seed, relative, cargo, cli, &mutants)?;
     if names.is_empty() {
         if plan.batches.is_empty() {
-            baseline(cargo, &dir, &control, cli)?;
+            let control = seed.with_file_name("control");
+            clone_seed(seed, &control)?;
+            baseline(cargo, &control.join(relative), &control, cli)?;
         } else {
-            // The inactive schema already ran the suite. Check the original source without linking it.
-            cargo.check_candidate(&dir, &control)?;
+            // The inactive schema already ran the suite; run `cargo check --tests` in parallel with schema executions.
+            jobs.push(Job::CheckCandidate);
         }
     }
     jobs.extend(mutants.iter().enumerate().map(|(index, _)| Job::Mutate {
@@ -237,6 +246,7 @@ pub(super) fn evaluate(
             clone_seed(seed, &worker)?;
             match *job {
                 Job::FullSuite => baseline(cargo, &dir, &worker, cli)?,
+                Job::CheckCandidate => cargo.check_candidate(&dir, &worker, cli)?,
                 Job::CompareBase => {
                     install_prior(&dir, r).map_err(|e| e.to_string())?;
                     for name in &names {
@@ -248,7 +258,6 @@ pub(super) fn evaluate(
                 }
                 Job::Mutate { index, schema } => {
                     let mutant = &mutants[index];
-                    install_mutant(&dir, mutant)?;
                     let direct = match schema {
                         Some(batch) => plan.batches[batch].run(cargo, &worker, index + 1)?,
                         None => None,
@@ -261,8 +270,8 @@ pub(super) fn evaluate(
                             // An unrecognized test exit may have left files in the worker.
                             fs::remove_dir_all(&worker).map_err(|e| e.to_string())?;
                             clone_seed(seed, &worker)?;
-                            install_mutant(&dir, mutant)?;
                         }
+                        install_mutant(&dir, mutant)?;
                         outcome(&cargo.test(&dir, &worker, cli, &[])?)?
                     };
                     evidence.mutants.push((mutant.clone(), observed));

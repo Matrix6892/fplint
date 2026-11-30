@@ -94,7 +94,7 @@ pub fn sig_hash(text: &str) -> u64 {
     })
 }
 fn test_file(file: &str) -> bool {
-    file.split('/').any(|p| p == "tests")
+    file.split(['/', '\\']).any(|p| p == "tests")
 }
 fn production(src: &str) -> BTreeSet<usize> {
     let (tokens, _) = rules::production_code(lexer::lex(src), Vec::new());

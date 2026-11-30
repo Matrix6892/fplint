@@ -10,6 +10,7 @@ use crate::{
     Action, BTreeSet, Config, Flag, Path, PathBuf, Report, Settings,
 };
 const MANIFEST: &str = ".fplint-seal.json";
+const LOCK_FILE: &str = ".fplint-seal.lock";
 type Sources = Vec<(String, String)>;
 
 fn sources(root: &Path, settings: &Settings, cli: &Config) -> Result<Sources, String> {
@@ -51,7 +52,7 @@ fn sources(root: &Path, settings: &Settings, cli: &Config) -> Result<Sources, St
                 .strip_prefix(root)
                 .map_err(|_| format!("outside project: {}", p.display()))?;
             let src = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            Ok((name.to_str().ok_or("non-UTF8 source path")?.into(), src))
+            Ok((crate::rel_slash(name)?, src))
         })
         .collect()
 }
@@ -103,7 +104,7 @@ fn drift_output(drift: &[seal::SealDrift]) -> (String, u8) {
     )
 }
 pub fn command(cli: &Config) -> Result<(String, u8), String> {
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let cwd = canonical(&std::env::current_dir().map_err(|e| e.to_string())?)?;
     let cargo = crate::locate_manifest(&cwd, &Selection::from_args(&cli.cargo_args)?)?;
     let root = match cargo {
         Some(manifest) => crate::workspace(&manifest)?.workspace_root,
@@ -127,11 +128,17 @@ pub fn command(cli: &Config) -> Result<(String, u8), String> {
         cli.action,
         Action::Seal(SealAction::Update | SealAction::Reopen(_))
     );
-    // The directory inode stays stable across atomic replacement of the manifest.
+    // Lock a dedicated regular file (opening a directory handle fails with ACCESS_DENIED on Windows).
     let _lock = if write {
-        let directory = fs::File::open(&root).map_err(|e| e.to_string())?;
-        directory.lock().map_err(|e| e.to_string())?;
-        Some(directory)
+        let lock_file = fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(root.join(LOCK_FILE))
+            .map_err(|e| e.to_string())?;
+        lock_file.lock().map_err(|e| e.to_string())?;
+        Some(lock_file)
     } else {
         None
     };
@@ -185,7 +192,10 @@ pub fn command(cli: &Config) -> Result<(String, u8), String> {
         | Action::Init
         | Action::Verify
         | Action::Stats(_)
-        | Action::Map | Action::Context(_) | Action::Obligations => return Err("expected seal action".into()),
+        | Action::Map
+        | Action::Context(_)
+        | Action::Graph(_)
+        | Action::Obligations => return Err("expected seal action".into()),
     }
     manifest.items.sort_by(|a, b| a.key().cmp(&b.key()));
     crate::atomic_write(&root.join(MANIFEST), &manifest.to_json())?;

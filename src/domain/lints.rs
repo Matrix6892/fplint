@@ -16,6 +16,10 @@ const TABLE: &[(&str, Principle, &str)] = &[
     ("clippy::wildcard_enum_match_arm", Principle::P3, "`_` скрывает варианты → перечисли их"),
     ("clippy::struct_excessive_bools", Principle::P3, "набор флагов → enum состояний"),
     ("clippy::fn_params_excessive_bools", Principle::P3, "флаги в аргументах → enum или отдельные функции"),
+    ("clippy::cast_possible_truncation", Principle::P4, "сужение числа через `as` теряет старшие биты → `TryFrom`"),
+    ("clippy::cast_sign_loss", Principle::P4, "приведение со сменой знака через `as` → `TryFrom`"),
+    ("clippy::cast_possible_wrap", Principle::P4, "приведение через `as` может переполнить знак → `TryFrom`"),
+    ("clippy::cast_lossless", Principle::P4, "расширяющий `as` → явный `From::from`"),
     ("clippy::as_conversions", Principle::P4, "`as` молча меняет значение → `From` или `TryFrom`"),
     ("unsafe_code", Principle::P5, "`unsafe` → безопасная конструкция; иначе `#[expect(unsafe_code, reason = \"…\")]`"),
     ("clippy::disallowed_types", Principle::P5, ""),
@@ -29,6 +33,23 @@ const TABLE: &[(&str, Principle, &str)] = &[
 pub fn clippy_flags() -> Vec<String> {
     TABLE
         .iter()
+        .flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()])
+        .collect()
+}
+
+/// Профильные аргументы `cargo clippy -- …`: в `autoregressive` и `standard`
+/// вместо тотального `as_conversions` включаются гранулярные P4-проверки
+/// (`cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap`, `cast_lossless`).
+/// В `strict` или при явном `[rules] as_conversions = "..."` сохраняется `as_conversions`.
+pub fn clippy_flags_for(settings: &super::config::Settings) -> Vec<String> {
+    let strict_as = settings.profile == super::config::Profile::Strict
+        || settings
+            .rules
+            .get("as_conversions")
+            .is_some_and(Option::is_some);
+    TABLE
+        .iter()
+        .filter(|(lint, _, _)| *lint != "clippy::as_conversions" || strict_as)
         .flat_map(|(lint, _, _)| ["-W".to_string(), (*lint).to_string()])
         .collect()
 }
@@ -189,7 +210,9 @@ fn read_spans(obj: &Json) -> Vec<Span> {
         .map(|s| {
             let number = |key| s.get(key).and_then(Json::number).unwrap_or(0);
             Span {
-                file: string(s, "file_name").unwrap_or_default(),
+                file: string(s, "file_name")
+                    .unwrap_or_default()
+                    .replace('\\', "/"),
                 line_start: number("line_start"),
                 column_start: number("column_start"),
                 line_end: number("line_end"),

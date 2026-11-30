@@ -7,7 +7,7 @@ token_budget = 160
 
 [rules]
 pure-io = "error"
+pure-transitive-effect = "error"
 serde-bypass = "error"
 public-validated-field = "error"
-struct-lifetime = "advice"
 long-chain = "advice"

@@ -528,7 +528,12 @@ fn cached_metadata_detects_equal_length_changes_with_restored_timestamp() {
         let time = fs::metadata(&path).unwrap().modified().unwrap();
         let content = fs::read_to_string(&path).unwrap();
         fs::write(&path, content.replace(from, to)).unwrap();
-        fs::File::open(&path).unwrap().set_modified(time).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
         assert_eq!(run(), Some(2));
     }
 }
@@ -575,4 +580,41 @@ fn implicit_no_clippy_still_reports_deleted_tracked_tests() {
     let out = ws.run(&["--no-clippy", "--format", "json"], 0);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("DeletedTest"), "{text}");
+}
+
+#[test]
+fn autoregressive_prunes_struct_lifetime_and_uses_granular_cast_lints() {
+    let ws = Workspace::new();
+    ws.package(
+        ".",
+        "casts",
+        "",
+        "pub struct View<'a>(pub &'a str);\npub fn widen(x: u16) -> u32 { x as u32 }\npub fn narrow(x: u64) -> u16 { x as u16 }\npub fn signed(x: i32) -> u32 { x as u32 }\n",
+    );
+    let out = ws.run(&["--format", "json"], 1);
+    let report = json::parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap();
+    let rules: Vec<&str> = report
+        .get("findings")
+        .unwrap()
+        .items()
+        .iter()
+        .filter_map(|f| f.get("rule").and_then(json::Json::text))
+        .collect();
+    assert!(!rules.contains(&"struct-lifetime"), "{rules:?}");
+    assert!(!rules.contains(&"as_conversions"), "{rules:?}");
+    assert!(rules.contains(&"cast_possible_truncation"), "{rules:?}");
+    assert!(rules.contains(&"cast_lossless"), "{rules:?}");
+    assert!(rules.contains(&"cast_sign_loss"), "{rules:?}");
+
+    let strict = ws.run(&["--profile", "strict", "--format", "json"], 1);
+    let strict_report = json::parse(std::str::from_utf8(&strict.stdout).unwrap()).unwrap();
+    let strict_rules: Vec<&str> = strict_report
+        .get("findings")
+        .unwrap()
+        .items()
+        .iter()
+        .filter_map(|f| f.get("rule").and_then(json::Json::text))
+        .collect();
+    assert!(strict_rules.contains(&"struct-lifetime"), "{strict_rules:?}");
+    assert!(strict_rules.contains(&"as_conversions"), "{strict_rules:?}");
 }

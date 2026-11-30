@@ -17,3 +17,4 @@ pub mod telemetry;
 pub mod seal;
 pub mod sigindex;
 pub mod context;
+pub mod graph;

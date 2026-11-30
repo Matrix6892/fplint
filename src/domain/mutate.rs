@@ -191,7 +191,7 @@ fn type_end(s: &Syntax, i: usize, end: usize) -> Option<usize> {
     None
 }
 pub fn generate_mutants(file: &str, src: &str, changed_lines: &[usize]) -> Vec<Mutant> {
-    if changed_lines.is_empty() || file.split('/').any(|part| part == "tests") {
+    if changed_lines.is_empty() || file.split(['/', '\\']).any(|part| part == "tests") {
         return Vec::new();
     }
     let s = Syntax::new(src);
@@ -254,10 +254,18 @@ fn atom_end(s: &Syntax, start: usize) -> Option<usize> {
         text if text.starts_with(|ch: char| ch.is_alphanumeric() || ch == '_') => start + 1,
         _ => return None,
     };
-    // Simple names, grouping, function calls, and receiver/field chains.
+    // Simple names, grouping, path segments, function calls, indexing, and receiver/field chains.
     loop {
         end = match s.text(end) {
-            "(" => s.mate(end)? + 1,
+            "(" | "[" => s.mate(end)? + 1,
+            ":" if s.tokens.get(end).zip(s.tokens.get(end + 1)).is_some_and(|(a, b)| {
+                a.end == b.start && b.text == ":"
+            }) && s
+                .text(end + 2)
+                .starts_with(|ch: char| ch.is_alphanumeric() || ch == '_') =>
+            {
+                end + 3
+            }
             "." if s
                 .text(end + 1)
                 .starts_with(|ch: char| ch.is_alphanumeric() || ch == '_') =>

@@ -1,91 +1,104 @@
-use crate::verify_runner::evaluate;
+//! Cargo orchestration and entry point for `fplint verify`.
+
+pub(crate) use crate::verify_io::{clone_seed, install_prior, outcome};
+pub(crate) use crate::verify_schema::TestBinaries;
+
 use crate::{
     checked,
-    domain::{
-        json,
-        mutate::{self, MutationOutcome},
-    },
+    domain::{json, mutate},
     report::{Finding, Notice, Principle},
+    verify_io::{copy_dir, copy_index, run_with_timeout, Sandbox, TimedOutput, COMMAND_TIMEOUT},
+    verify_runner::evaluate,
+    verify_schema::direct_sources,
     Config, Path, PathBuf, Process, Report, Scope,
 };
-use std::{fs, io, process::Output, time::Instant};
+use std::{fs, time::Instant};
 
-struct Sandbox(PathBuf);
-impl Sandbox {
-    fn new() -> io::Result<Self> {
-        for index in 0..1024 {
-            let path = std::env::temp_dir().join(format!("fplint-verify-{}-{index}", std::process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e),
+fn default_cargo_home(cwd: &Path) -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        return Some(cwd.join(home));
+    }
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|home| PathBuf::from(home).join(".cargo"))
+}
+
+fn direct_args_ok(args: &[String]) -> bool {
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--workspace" | "--all" | "--locked" | "--offline" | "--all-features"
+            | "--no-default-features" => {}
+            "-p" | "--package" | "--features" | "-F" | "--exclude" => {
+                if it.next().is_none() {
+                    return false;
+                }
             }
-        }
-        Err(io::Error::other("no free mutation directory"))
-    }
-}
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        if let Err(e) = fs::remove_dir_all(&self.0) {
-            eprintln!("{}: {e}", self.0.display());
+            s if s.starts_with("--package=")
+                || s.starts_with("-p")
+                || s.starts_with("--features=")
+                || s.starts_with("-F")
+                || s.starts_with("--exclude=") => {}
+            _ => return false,
         }
     }
+    true
 }
-fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        if entry.file_name() == ".git" || entry.file_name() == "target" {
-            continue;
-        }
-        let ty = entry.file_type()?;
-        let dest = to.join(entry.file_name());
-        if ty.is_dir() {
-            fs::create_dir(&dest)?;
-            copy_dir(&entry.path(), &dest)?;
-        } else if ty.is_file() {
-            fs::copy(entry.path(), dest)?;
-        } else {
-            return Err(io::Error::other(format!(
-                "cannot isolate {}",
-                entry.path().display()
-            )));
+
+fn metadata_args(args: &[String]) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--all-features" | "--no-default-features" => out.push(arg.as_str()),
+            "--features" | "-F" | "--manifest-path" => {
+                if let Some(val) = it.next() {
+                    out.push(arg.as_str());
+                    out.push(val.as_str());
+                }
+            }
+            s if s.starts_with("--features=")
+                || s.starts_with("-F")
+                || s.starts_with("--manifest-path=") =>
+            {
+                out.push(s);
+            }
+            _ => {}
         }
     }
-    Ok(())
+    out
 }
-pub(super) struct Cargo {
-    home: PathBuf,
+
+pub(crate) struct Cargo {
+    pub home: PathBuf,
     offline: bool,
     pub direct: bool,
 }
 
 impl Cargo {
     fn new(temp: &Path, cwd: &Path, project: &Path, cli: &Config) -> Result<Self, String> {
-        let original = std::env::var_os("CARGO_HOME").map_or_else(
-            || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")),
-            |home| Some(cwd.join(home)),
-        );
-        let home = temp.join("cargo-home");
-        fs::create_dir(&home).map_err(|e| e.to_string())?;
-        if let Some(original) = &original {
+        let original = default_cargo_home(cwd);
+        let isolated_home = temp.join("cargo-home");
+        fs::create_dir(&isolated_home).map_err(|e| e.to_string())?;
+        if let Some(orig) = &original {
             for config in ["config", "config.toml"] {
-                let source = original.join(config);
+                let source = orig.join(config);
                 if source.is_file() {
-                    fs::copy(source, home.join(config)).map_err(|e| e.to_string())?;
+                    fs::copy(source, isolated_home.join(config)).map_err(|e| e.to_string())?;
                 }
             }
         }
         let mut cargo = Self {
-            home,
+            home: isolated_home,
             offline: false,
             direct: false,
         };
-        let output = cargo
-            .command(project)
+        let meta_flags = metadata_args(&cli.cargo_args);
+        let mut meta_cmd = cargo.command(project);
+        meta_cmd
             .args(["metadata", "--offline", "--no-deps", "--format-version", "1"])
-            .args(&cli.cargo_args)
-            .output()
-            .map_err(|e| format!("sandbox cargo metadata: {e}"))?;
+            .args(&meta_flags);
+        let output = run_with_timeout(meta_cmd, COMMAND_TIMEOUT)?;
         let model = std::str::from_utf8(&output.stdout)
             .ok()
             .and_then(|s| json::parse(s).ok());
@@ -93,40 +106,28 @@ impl Cargo {
             .as_ref()
             .and_then(|model| model.get("packages"))
             .map_or(&[][..], json::Json::items);
-        cargo.offline = output.status.success()
+        let deps_empty = output.success()
             && !packages.is_empty()
-            && packages
-                .iter()
-                .all(|p| p.get("dependencies").is_some_and(|deps| deps.items().is_empty()));
-        cargo.direct = cargo.offline
-            && cli.cargo_args.is_empty()
+            && packages.iter().all(|p| {
+                p.get("dependencies")
+                    .is_some_and(|deps| deps.items().is_empty())
+            });
+        if !deps_empty {
+            if let Some(orig) = original {
+                cargo.home = orig;
+            }
+            let mut offline_probe = cargo.command(project);
+            offline_probe
+                .args(["metadata", "--offline", "--format-version", "1"])
+                .args(&meta_flags);
+            cargo.offline = run_with_timeout(offline_probe, COMMAND_TIMEOUT)
+                .is_ok_and(|out| out.success());
+        } else {
+            cargo.offline = true;
+        }
+        cargo.direct = direct_args_ok(&cli.cargo_args)
             && cargo.supports_direct(project, &temp.join("seed/project"), packages)?;
-        if !cargo.offline {
-            if let Some(original) = original {
-                cargo.copy_cache(&original)?;
-            }
-        }
         Ok(cargo)
-    }
-
-    fn copy_cache(&self, original: &Path) -> Result<(), String> {
-        // Cargo owns extraction and lock files. Copy only the reusable downloads and indexes.
-        for cache in ["registry/index", "registry/cache", "git/db"] {
-            let source = original.join(cache);
-            if source.is_dir() {
-                let dest = self.home.join(cache);
-                if let Some(parent) = dest.parent() {
-                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                }
-                checked(
-                    Process::new("cp")
-                        .args(["-aL", "--reflink=auto", "--"])
-                        .arg(source)
-                        .arg(dest),
-                )?;
-            }
-        }
-        Ok(())
     }
 
     fn supports_direct(
@@ -137,9 +138,9 @@ impl Cargo {
     ) -> Result<bool, String> {
         let configured = self.home.join("config").is_file()
             || self.home.join("config.toml").is_file()
-            || project
-                .ancestors()
-                .any(|dir| dir.join(".cargo/config").is_file() || dir.join(".cargo/config.toml").is_file());
+            || project.ancestors().any(|dir| {
+                dir.join(".cargo/config").is_file() || dir.join(".cargo/config.toml").is_file()
+            });
         let platform_override = std::env::vars_os().any(|(name, value)| {
             let name = name.to_string_lossy();
             matches!(name.as_ref(), "CARGO_BUILD_TARGET" | "CARGO_BUILD_RUSTFLAGS")
@@ -167,202 +168,73 @@ impl Cargo {
     }
 
     fn command(&self, cwd: &Path) -> Process {
-        let mut command = Process::new("timeout");
+        let mut command = Process::new("cargo");
         command
-            .args(["-k", "3s", "60s", "cargo"])
             .env("CARGO_HOME", &self.home)
             .env("CARGO_TERM_COLOR", "never")
             .current_dir(cwd);
         command
     }
 
-    fn build_command(&self, subcommand: &str, cwd: &Path, root: &Path) -> Process {
-        let target = root.join("target");
+    pub fn target_dir_for(&self, root: &Path) -> PathBuf {
+        root.join("target")
+    }
+
+    fn build_command(&self, subcommand: &str, cwd: &Path, target: &Path) -> Process {
         let mut command = self.command(cwd);
         command
             .arg(subcommand)
             .args(self.offline.then_some("--offline"))
-            .env("CARGO_TARGET_DIR", &target)
-            .env("CARGO_BUILD_BUILD_DIR", &target);
+            .env("CARGO_TARGET_DIR", target)
+            .env("CARGO_BUILD_BUILD_DIR", target);
         command
     }
 
-    pub fn check_candidate(&self, cwd: &Path, root: &Path) -> Result<(), String> {
-        let output = self
-            .build_command("check", cwd, root)
-            .args(["--tests", "--quiet"])
-            .output()
-            .map_err(|e| format!("baseline cargo check: {e}"))?;
-        if !output.status.success() {
-            return Err(format!("baseline cargo check: {}", crate::failure(&output)));
+    pub fn check_candidate(&self, cwd: &Path, root: &Path, cli: &Config) -> Result<(), String> {
+        let target = self.target_dir_for(root);
+        let mut cmd = self.build_command("check", cwd, &target);
+        cmd.args(["--tests", "--quiet"]).args(&cli.cargo_args);
+        let output = run_with_timeout(cmd, COMMAND_TIMEOUT)?;
+        if !output.success() {
+            return Err(format!("baseline cargo check: {}", output.failure_summary()));
         }
         Ok(())
     }
 
-    pub fn test(&self, cwd: &Path, root: &Path, cli: &Config, args: &[&str]) -> Result<Output, String> {
-        self.build_command("test", cwd, root)
-            .arg("--quiet")
+    pub fn test(
+        &self,
+        cwd: &Path,
+        root: &Path,
+        cli: &Config,
+        args: &[&str],
+    ) -> Result<TimedOutput, String> {
+        let target = self.target_dir_for(root);
+        let mut cmd = self.build_command("test", cwd, &target);
+        cmd.arg("--quiet")
             .args(&cli.cargo_args)
             .args((!args.is_empty() && cli.cargo_args.is_empty()).then_some("--tests"))
-            .args(args)
-            .output()
-            .map_err(|e| format!("cargo test: {e}"))
+            .args(args);
+        run_with_timeout(cmd, COMMAND_TIMEOUT)
     }
 
-    pub fn compile(&self, root: &Path, relative: &Path) -> Result<Option<TestBinaries>, String> {
-        let output = self
-            .build_command("test", &root.join(relative), root)
-            .args(["--no-run", "--message-format=json"])
-            .output()
-            .map_err(|e| format!("compile mutation schema: {e}"))?;
-        Ok(output
-            .status
-            .success()
-            .then(|| TestBinaries::parse(root, &output.stdout))
-            .flatten())
+    pub fn compile(
+        &self,
+        root: &Path,
+        relative: &Path,
+        cli: &Config,
+    ) -> Result<Option<TestBinaries>, String> {
+        let target = self.target_dir_for(root);
+        let mut cmd = self.build_command("test", &root.join(relative), &target);
+        cmd.args(["--no-run", "--message-format=json"])
+            .args(&cli.cargo_args);
+        let output = run_with_timeout(cmd, COMMAND_TIMEOUT)?;
+        if !output.success() {
+            return Ok(None);
+        }
+        TestBinaries::parse_and_stage(root, &target, &output.stdout)
     }
 }
 
-/// Direct libtest execution needs neither rustdoc nor custom Cargo runners/harnesses.
-fn direct_sources(dir: &Path) -> Result<bool, String> {
-    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if path.is_dir() {
-            if !direct_sources(&path)? {
-                return Ok(false);
-            }
-            continue;
-        }
-        if path.file_name().is_some_and(|name| name == "Cargo.toml")
-            && fs::read_to_string(&path)
-                .map_err(|e| e.to_string())?
-                .contains("harness")
-        {
-            return Ok(false);
-        }
-        if path.extension().is_some_and(|ext| ext == "rs") {
-            let src = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            let lexed = crate::domain::lexer::lex_full(&src);
-            let source_macro = lexed.tokens.windows(2).any(|pair| {
-                matches!(
-                    pair[0].ident(),
-                    Some("include" | "include_str" | "include_bytes" | "file" | "line" | "column")
-                ) && pair[1].is_punct('!')
-            });
-            if source_macro
-                || lexed.comments.iter().any(|comment| comment.is_doc)
-                || lexed
-                    .tokens
-                    .iter()
-                    .any(|token| matches!(token.ident(), Some("doc" | "path")))
-                || src.contains("CARGO_MANIFEST_DIR")
-                || src.contains("FPLINT_MUTANT")
-            {
-                return Ok(false);
-            }
-        }
-    }
-    Ok(true)
-}
-
-pub(super) struct TestBinaries(Vec<(PathBuf, PathBuf)>);
-
-impl TestBinaries {
-    fn parse(root: &Path, output: &[u8]) -> Option<Self> {
-        let mut binaries = Vec::new();
-        for line in std::str::from_utf8(output).ok()?.lines() {
-            let record = json::parse(line).ok()?;
-            if record.get("reason")?.text()? != "compiler-artifact"
-                || !record.get("profile")?.get("test")?.is_true()
-            {
-                continue;
-            }
-            let binary = PathBuf::from(record.get("executable")?.text()?);
-            binary.strip_prefix(root.join("target")).ok()?;
-            let manifest = Path::new(record.get("manifest_path")?.text()?);
-            binaries.push((manifest.parent()?.strip_prefix(root).ok()?.to_owned(), binary));
-        }
-        binaries.sort();
-        binaries.dedup();
-        (!binaries.is_empty()).then_some(Self(binaries))
-    }
-
-    pub fn run(&self, cargo: &Cargo, root: &Path, id: usize) -> Result<Option<MutationOutcome>, String> {
-        let started = Instant::now();
-        let target = root.join("target");
-        for (relative, binary) in &self.0 {
-            let remaining = std::time::Duration::from_secs(60).saturating_sub(started.elapsed());
-            if remaining.is_zero() {
-                return Ok(Some(MutationOutcome::TimedOut));
-            }
-            let out = Process::new("timeout")
-                .args(["--verbose", "-k", "3s"])
-                .arg(format!("{:.9}s", remaining.as_secs_f64()))
-                .arg(binary)
-                .arg("--quiet")
-                .env("CARGO_HOME", &cargo.home)
-                .env("CARGO_TARGET_DIR", &target)
-                .env("CARGO_BUILD_BUILD_DIR", &target)
-                .env("CARGO_TERM_COLOR", "never")
-                .env("FPLINT_MUTANT", id.to_string())
-                .current_dir(root.join(relative))
-                .output()
-                .map_err(|e| format!("run mutation schema test binary: {e}"))?;
-            match out.status.code() {
-                Some(0) => {}
-                Some(124) => return Ok(Some(MutationOutcome::TimedOut)),
-                Some(137) if String::from_utf8_lossy(&out.stderr).contains("sending signal KILL") => {
-                    return Ok(Some(MutationOutcome::TimedOut));
-                }
-                Some(101) if String::from_utf8_lossy(&out.stdout).contains("test result: FAILED.") => {
-                    return Ok(Some(MutationOutcome::Killed));
-                }
-                _ => return Ok(None),
-            }
-        }
-        Ok(Some(MutationOutcome::Survived))
-    }
-}
-pub(super) fn outcome(out: &Output) -> Result<MutationOutcome, String> {
-    if out.status.success() {
-        return Ok(MutationOutcome::Survived);
-    }
-    let err = String::from_utf8_lossy(&out.stderr);
-    if out.status.code() == Some(124) {
-        return Ok(MutationOutcome::TimedOut);
-    }
-    if err.contains("test failed, to rerun") || err.contains("doctest failed") {
-        return Ok(MutationOutcome::Killed);
-    }
-    if err.contains("could not compile") {
-        return Ok(MutationOutcome::Uncompilable);
-    }
-    Err(crate::failure(out))
-}
-pub(super) fn install_prior(dir: &Path, r: &Report) -> io::Result<()> {
-    for (name, prior) in &r.prior_sources {
-        let path = dir.join(name);
-        if let Some(src) = prior {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(path, src)?;
-        } else if path.try_exists()? {
-            fs::remove_file(path)?;
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn clone_seed(seed: &Path, dest: &Path) -> Result<(), String> {
-    checked(
-        Process::new("cp")
-            .args(["-a", "--reflink=auto", "--"])
-            .arg(seed)
-            .arg(dest),
-    )?;
-    Ok(())
-}
 pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), String> {
     let started = Instant::now();
     let mut mutants = Vec::new();
@@ -372,13 +244,18 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
         }
         let path = cwd.join(file);
         let src = if cli.scope == Scope::Staged {
-            checked(Process::new("git").arg("show").arg(format!(":./{file}")))?
+            checked(
+                Process::new("git")
+                    .arg("show")
+                    .arg(format!(":./{}", file.replace('\\', "/"))),
+            )?
         } else {
             fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?
         };
         mutants.extend(mutate::generate_mutants(file, &src, lines));
     }
-    if mutants.is_empty() && r.regression_tests.is_empty() && !cli.flags.contains(&crate::Flag::Mutate) {
+    if mutants.is_empty() && r.regression_tests.is_empty() && !cli.flags.contains(&crate::Flag::Mutate)
+    {
         r.notices.push(Notice {
             file: "verify".into(),
             message: "0 mutation candidates, 0 changed regression tests".into(),
@@ -441,42 +318,5 @@ pub fn run(cli: &Config, root: &Path, cwd: &Path, r: &mut Report) -> Result<(), 
         return Err("incomplete mutation run".into());
     }
     r.verify_cargo = Some("ok".into());
-    Ok(())
-}
-
-fn copy_index(root: &Path, temp: &Path) -> Result<(), String> {
-    let entries = checked(
-        Process::new("git")
-            .current_dir(root)
-            .args(["ls-files", "--stage", "-z", "--", "."]),
-    )?;
-    for entry in entries.split_terminator('\0') {
-        let (header, name) = entry.split_once('\t').ok_or("invalid index entry")?;
-        let mut fields = header.split_whitespace();
-        let mode = fields.next();
-        let blob = fields.next().ok_or("missing blob")?;
-        if !matches!(mode, Some("100644" | "100755")) || fields.next() != Some("0") {
-            return Err(format!("unsupported index entry: {name}"));
-        }
-        let path = temp.join(name);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let dst = fs::File::create_new(&path).map_err(|e| e.to_string())?;
-        let status = Process::new("git")
-            .current_dir(root)
-            .args(["cat-file", "blob", blob])
-            .stdout(dst)
-            .status()
-            .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("cannot copy index blob for {name}"));
-        }
-        #[cfg(unix)]
-        if mode == Some("100755") {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
-        }
-    }
     Ok(())
 }

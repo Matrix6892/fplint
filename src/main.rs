@@ -6,7 +6,9 @@ mod events;
 mod git;
 use git::git_changes;
 mod verification;
+mod verify_io;
 mod verify_runner;
+mod verify_schema;
 
 use domain::{
     args::{self, Action, Command, Config, Flag, Scope},
@@ -40,7 +42,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Config) -> ExitCode {
-    if matches!(cli.action, Action::Map | Action::Context(_)) {
+    if matches!(cli.action, Action::Map | Action::Context(_) | Action::Graph(_)) {
         return context_cmd::run(cli);
     }
     if let Action::Stats(path) = &cli.action {
@@ -113,7 +115,7 @@ fn execute(
     r: &mut Report,
     snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let cwd = canonical(&std::env::current_dir().map_err(|e| e.to_string())?)?;
     let selection = Selection::from_args(&cli.cargo_args)?;
     let local_file_check = cli.action == Action::Check
         && !cli.run_clippy
@@ -174,7 +176,7 @@ fn execute(
         if cli.action == Action::Verify {
             verification::run(cli, root, &cwd, r)?;
         } else if cli.run_clippy {
-            run_clippy(cli, manifest.as_deref(), r)?;
+            run_clippy(cli, &s, manifest.as_deref(), r)?;
         }
     }
     r.suppressed_rules = s
@@ -203,8 +205,33 @@ fn locate_manifest(cwd: &Path, selection: &Selection) -> Result<Option<PathBuf>,
     Ok(None)
 }
 fn canonical(path: &Path) -> Result<PathBuf, String> {
-    path.canonicalize()
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let resolved = path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(strip_verbatim(resolved))
+}
+
+#[cfg(windows)]
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path
+    }
+}
+
+#[cfg(not(windows))]
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    path
+}
+
+fn rel_slash(path: &Path) -> Result<String, String> {
+    path.to_str()
+        .map(|s| s.replace('\\', "/"))
+        .ok_or_else(|| "non-UTF8 source path".into())
 }
 
 fn workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
@@ -336,9 +363,12 @@ fn init(root: &Path, force: bool) -> Result<(), String> {
             continue;
         }
         let temp = root.join(format!(".{name}.{}.tmp", std::process::id()));
-        let mut file =
-            fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
-        let install = file.write_all(content.as_bytes()).and_then(|()| {
+        let write_result = {
+            let mut file =
+                fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+            file.write_all(content.as_bytes())
+        };
+        let install = write_result.and_then(|()| {
             if force {
                 return fs::rename(&temp, &path);
             }
@@ -356,12 +386,16 @@ fn init(root: &Path, force: bool) -> Result<(), String> {
 }
 fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let mut file = fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
-    let result = file
-        .write_all(text.as_bytes())
-        .and_then(|()| fs::rename(&temp, path));
+    let write_result = {
+        let mut file =
+            fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        file.write_all(text.as_bytes())
+    };
+    let result = write_result.and_then(|()| fs::rename(&temp, path));
     if result.is_err() {
-        fs::remove_file(&temp).map_err(|e| e.to_string())?;
+        if let Err(cleanup_err) = fs::remove_file(&temp) {
+            eprintln!("{}: {cleanup_err}", temp.display());
+        }
     }
     result.map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -390,21 +424,18 @@ fn audit_head_file(path: &Path, cwd: &Path, report: &mut Report) -> Result<(), S
         return Ok(());
     };
     let relative = path.strip_prefix(repo).map_err(|e| e.to_string())?;
+    let rel_git = rel_slash(relative)?;
     let old = Process::new("git")
         .current_dir(repo)
         .arg("show")
-        .arg(format!("HEAD:{}", relative.display()))
+        .arg(format!("HEAD:{rel_git}"))
         .output()
         .map_err(|e| e.to_string())?;
     if old.status.success() {
         let before = String::from_utf8(old.stdout).map_err(|e| e.to_string())?;
         let after = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let name = path
-            .strip_prefix(cwd)
-            .unwrap_or(relative)
-            .to_str()
-            .ok_or("non-UTF8 source path")?;
-        for n in diff::audit_test_integrity(name, Some(&before), Some(&after)) {
+        let name = rel_slash(path.strip_prefix(cwd).unwrap_or(relative))?;
+        for n in diff::audit_test_integrity(&name, Some(&before), Some(&after)) {
             report.notices.push(report::Notice {
                 file: format!("{}:{}", n.file, n.line),
                 message: format!("test {}: {:?}", n.test, n.kind),
@@ -495,22 +526,23 @@ fn scan(
         if changed.as_ref().is_some_and(|paths| !paths.contains(&path)) {
             continue;
         }
-        let name = path
-            .strip_prefix(cwd)
-            .or_else(|_| path.strip_prefix(config_root))
-            .unwrap_or_else(|_| Path::new(path.file_name().unwrap_or_default()))
-            .to_str()
-            .ok_or("non-UTF8 source path")?;
+        let name = rel_slash(
+            path.strip_prefix(cwd)
+                .or_else(|_| path.strip_prefix(config_root))
+                .unwrap_or_else(|_| Path::new(path.file_name().unwrap_or_default())),
+        )?;
         let src = if cli.scope == Scope::Staged {
-            checked(Process::new("git").arg("show").arg(format!(
-                ":./{}",
-                path.strip_prefix(cwd).map_err(|e| e.to_string())?.display()
-            )))
+            let rel_staged = rel_slash(path.strip_prefix(cwd).map_err(|e| e.to_string())?)?;
+            checked(
+                Process::new("git")
+                    .arg("show")
+                    .arg(format!(":./{rel_staged}")),
+            )
         } else {
             fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))
         };
         match src {
-            Ok(src) => sources.push((name.to_owned(), src)),
+            Ok(src) => sources.push((name, src)),
             Err(e) => r.tool_problems.push(e),
         }
     }
@@ -525,8 +557,36 @@ fn check_sources(
     snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
     let options = settings.options();
+    let cross_try_from: Vec<String> = if sources.len() > 1 {
+        let mut all = BTreeSet::new();
+        for (_, src) in &sources {
+            let (tokens, _) =
+                rules::production_code(domain::lexer::lex_full(src).tokens, Vec::new());
+            all.extend(rules::validation::try_from_targets(&tokens));
+        }
+        all.into_iter().collect()
+    } else {
+        Vec::new()
+    };
+    let has_pure = sources
+        .iter()
+        .any(|(name, _)| rules::is_pure_path(name, &settings.pure.pure_dirs));
+    let has_shell = sources
+        .iter()
+        .any(|(name, _)| !rules::is_pure_path(name, &settings.pure.pure_dirs));
+    let leak_hits = if has_pure && has_shell {
+        let graph = domain::graph::ProjectGraph::build(
+            &sources,
+            &settings.pure,
+            &domain::seal::SealManifest::default(),
+        );
+        graph.leak_hits_by_file()
+    } else {
+        std::collections::BTreeMap::new()
+    };
     let outputs = parallel_files(&sources, |(name, src)| {
-        rules::check_detailed(name, src, &options)
+        let extra = leak_hits.get(name).map_or(&[][..], Vec::as_slice);
+        rules::check_detailed_with_context(name, src, &options, &cross_try_from, extra)
     })?;
     for ((name, src), out) in sources.into_iter().zip(outputs) {
         r.findings.extend(out.findings);
@@ -632,7 +692,12 @@ fn collect_files(
     Ok(())
 }
 
-fn run_clippy(cli: &Config, manifest: Option<&Path>, r: &mut Report) -> Result<(), String> {
+fn run_clippy(
+    cli: &Config,
+    settings: &Settings,
+    manifest: Option<&Path>,
+    r: &mut Report,
+) -> Result<(), String> {
     if cli.scope == Scope::Staged {
         checked(Process::new("git").args(["diff-files", "--quiet", "--"]))
             .map_err(|e| format!("Clippy requires the working tree to match the index for --staged: {e}"))?;
@@ -641,7 +706,7 @@ fn run_clippy(cli: &Config, manifest: Option<&Path>, r: &mut Report) -> Result<(
         .args(["clippy", "--message-format=json"])
         .args(&cli.cargo_args)
         .arg("--")
-        .args(lints::clippy_flags())
+        .args(lints::clippy_flags_for(settings))
         .output()
         .map_err(|e| format!("cargo clippy: {e}"))?;
     lints::record_build(&output.stdout, output.status.success(), &failure(&output), r)?;

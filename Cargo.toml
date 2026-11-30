@@ -1,8 +1,8 @@
 [package]
 name = "fplint"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
-description = "Zero-dependency Rust verifier for token-by-token AI coding agents"
+description = "Zero-dependency Transformer-native Rust verifier, semantic call/effect graph, and counterfactual oracle"
 license-file = "LICENSE"
 
 # Зависимостей нет намеренно: сборка занимает секунды и работает без сети.
