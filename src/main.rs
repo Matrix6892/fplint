@@ -247,10 +247,28 @@ fn workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
             ));
         }
         for dir in ["", "src", "src/bin", "examples", "tests", "benches"] {
+            let base = root.join(dir);
             stamp.push_str(&format!(
                 "{:?} ",
-                fs::metadata(root.join(dir)).and_then(|m| m.modified()).ok()
+                fs::metadata(&base).and_then(|m| m.modified()).ok()
             ));
+            if matches!(dir, "src/bin" | "examples" | "tests" | "benches") {
+                if let Ok(entries) = fs::read_dir(&base) {
+                    let mut subdirs: Vec<_> = entries
+                        .flatten()
+                        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                        .map(|e| e.path())
+                        .collect();
+                    subdirs.sort();
+                    for sub in subdirs {
+                        stamp.push_str(&format!(
+                            "{}:{:?} ",
+                            sub.file_name().unwrap_or_default().to_string_lossy(),
+                            fs::metadata(&sub).and_then(|m| m.modified()).ok()
+                        ));
+                    }
+                }
+            }
         }
         Some(stamp)
     };
@@ -432,14 +450,13 @@ fn scan(
         .collect();
     let changed = if cli.action == Action::Check
         && !cli.run_clippy
+        && cli.flags.contains(&Flag::ExplicitPaths)
         && cli.telemetry.is_none()
         && cli.scope == Scope::All
         && cli.base == "HEAD"
     {
-        if cli.flags.contains(&Flag::ExplicitPaths) {
-            for path in roots.iter().filter(|path| path.is_file()) {
-                audit_head_file(path, cwd, r)?;
-            }
+        for path in roots.iter().filter(|path| path.is_file()) {
+            audit_head_file(path, cwd, r)?;
         }
         None
     } else {

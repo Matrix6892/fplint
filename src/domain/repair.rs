@@ -236,19 +236,18 @@ fn method_receiver(m: &RustcMessage) -> Option<(String, &str)> {
         .strip_suffix('.')?
         .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
         .next()?;
-    let ty = m
-        .message
-        .split('`')
-        .nth(3)?
-        .split('<')
-        .next()?
-        .rsplit("::")
-        .next()?;
+    let ty = m.message.split('`').nth(3)?.split('<').next()?;
     if receiver.is_empty() {
         None
     } else {
         Some((receiver.into(), ty))
     }
+}
+
+fn same_outer_type(a: &str, b: &str) -> bool {
+    a == b
+        || (!a.contains("::") && b.rsplit("::").next() == Some(a))
+        || (!b.contains("::") && a.rsplit("::").next() == Some(b))
 }
 
 /// Tie cascades to the named failure or a shared compiler-marked site. Independent
@@ -262,7 +261,9 @@ fn root_groups(errors: &[RustcMessage]) -> Vec<Vec<usize>> {
             if prev.package_id == m.package_id
                 && prev.file == m.file
                 && prev.line.checked_add(1) == Some(m.line)
-                && method_receiver(m).is_some_and(|key| Some(key) == method_receiver(prev))
+                && method_receiver(m)
+                    .zip(method_receiver(prev))
+                    .is_some_and(|((r1, t1), (r2, t2))| r1 == r2 && same_outer_type(t1, t2))
             {
                 union(&mut parents, i, i - 1);
             }
@@ -826,5 +827,12 @@ mod tests {
         assert!(found.iter().all(|s| !s.contains('{')));
         assert!(lookup_symbol_signatures("absent", &files).is_empty());
         assert!(found.join("\n").chars().count().div_ceil(4) <= 160);
+    }
+
+    #[test]
+    fn outer_type_matching_joins_shortened_std_types_without_merging_distinct_modules() {
+        assert!(same_outer_type("std::result::Result", "Result"));
+        assert!(same_outer_type("Result", "std::result::Result"));
+        assert!(!same_outer_type("a::Same", "b::Same"));
     }
 }

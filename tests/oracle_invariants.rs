@@ -532,3 +532,47 @@ fn cached_metadata_detects_equal_length_changes_with_restored_timestamp() {
         assert_eq!(run(), Some(2));
     }
 }
+
+#[test]
+fn cached_metadata_invalidates_when_bin_subdir_gains_main_rs() {
+    let ws = Workspace::new();
+    ws.package(".", "bin_cache", "[lib]\npath='logic/lib.rs'", "");
+    ws.write("logic/lib.rs", "");
+    fs::create_dir_all(ws.0.join("src/bin/tool")).unwrap();
+    let warm = Command::new(env!("CARGO_BIN_EXE_fplint"))
+        .arg("obligations")
+        .current_dir(&ws.0)
+        .env("CARGO_TARGET_DIR", &ws.0)
+        .output()
+        .unwrap();
+    assert!(warm.status.success(), "{warm:?}");
+    ws.write("src/bin/tool/main.rs", "fn main() { todo!(); }");
+    let after = Command::new(env!("CARGO_BIN_EXE_fplint"))
+        .arg("obligations")
+        .current_dir(&ws.0)
+        .env("CARGO_TARGET_DIR", &ws.0)
+        .output()
+        .unwrap();
+    assert_eq!(after.status.code(), Some(1));
+    assert!(String::from_utf8(after.stdout).unwrap().contains("main"));
+}
+
+#[test]
+fn implicit_no_clippy_still_reports_deleted_tracked_tests() {
+    let ws = Workspace::new();
+    ws.package(
+        ".",
+        "del_test",
+        "",
+        "pub fn ok() -> u8 { 1 }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn kept() { assert_eq!(super::ok(), 1); }\n}\n",
+    );
+    ws.git(&["init", "-q"]);
+    ws.git(&["config", "user.name", "t"]);
+    ws.git(&["config", "user.email", "t@e"]);
+    ws.git(&["add", "."]);
+    ws.git(&["commit", "-q", "-m", "base"]);
+    ws.write("src/lib.rs", "pub fn ok() -> u8 { 1 }\n");
+    let out = ws.run(&["--no-clippy", "--format", "json"], 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("DeletedTest"), "{text}");
+}

@@ -209,10 +209,9 @@ impl Outline {
         if manifest.items.iter().any(|c| c.file == file) {
             for c in seal::extract_contracts(file, src) {
                 if manifest.items.iter().any(|m| m.key() == c.key()) {
-                    if let Some(entry) = items
-                        .iter_mut()
-                        .find(|e| e.name == c.name && e.line == c.line)
-                    {
+                    if let Some(entry) = items.iter_mut().find(|e| {
+                        e.name == c.name && e.line == c.line && e.signature.starts_with("pub")
+                    }) {
                         entry.sealed = true;
                     }
                 }
