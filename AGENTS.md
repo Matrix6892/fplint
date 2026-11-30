@@ -1,28 +1,34 @@
-# Rust: правила работы
+# Autoregressive-Native Rust
 
-Форму кода проверяет `fplint` (clippy и собственные правила). Каждая его строка — `файл:строка P<n> правило: что не так → что сделать`, где `P<n>` — принцип из списка ниже. Чини причину, а не обходи проверку.
+Aim for zero backtrack. Each edit should discharge one visible obligation.
 
-## Порядок
+## Seal the contract
 
-1. Перед использованием типа, функции или крейта прочитай их определение. Исходники зависимостей лежат в `~/.cargo/registry/src/`.
-2. Запиши типы, ошибки и сигнатуры с телами `todo!()` и запусти `fplint`. На этом шаге допустимы только нарушения P1.
-3. Напиши падающий тест: типичный случай и пограничный.
-4. Заполняй тела по одному. После каждого — `fplint`, после законченного поведения — его тест, перед завершением — тесты проекта.
+1. Write the invariant, input/output types, error variants and owner.
+2. Check external signatures in the repair packet or use `cargo metadata`
+   to locate the resolved package and read the definition.
+3. Seal the public signature. Use `todo!("obligation")` in each open body.
+   Keep a checklist of those bodies and the test that closes each one.
+4. Run the fast loop. Write a failing typical case and a boundary case.
+5. Implement one body. Run its tests. Cross it off when they pass.
+6. If evidence changes a sealed contract, record `reopen`, the reason,
+   affected callers and tests. Recheck those callers before sealing again.
 
-## Принципы
+## Local decisions
 
-- **P1. Контракт раньше тела.** Незаконченных тел не остаётся.
-- **P2. Сбой — это значение.** `Result` и `?` вместо `unwrap`, паники и значения по умолчанию.
-- **P3. Состояния видны в типах.** Enum вместо флагов, `match` без `_`, проверенное значение создаётся только через свой конструктор.
-- **P4. У чисел есть границы.** `From` и `TryFrom` вместо `as`.
-- **P5. У данных один владелец.** Без `unsafe`, `Mutex`, `RefCell` и заимствований в полях.
-- **P6. Решение отдельно от эффекта.** Код в `domain/` получает время, конфигурацию и данные аргументами, а исход возвращает значением.
-- **P7. Функция читается целиком.** Именованные стадии вместо длинных цепочек и длинных тел.
+- P1. Finish every open obligation before handoff.
+- P2. Represent failure with a typed error and propagate it with `?`.
+- P3. Encode states in enums. Route construction through the invariant.
+- P4. Use checked conversions at numeric boundaries.
+- P5. Name the owner of the invariant. Local borrowed views are fine.
+  Make ownership explicit at boundaries and justify copies by their lifetime.
+- P6. Pass data, time and configuration into pure domain functions.
+- P7. Give each stage a contract small enough to verify locally.
 
-Исключение допустимо с причиной на месте: `#[expect(lint, reason = "…")]` или `// fplint: allow(правило): причина`.
+## Verification
 
-## Чего анализатор не видит
-
-- Поведение подтверждает только запущенный тест. Тест меняй только вместе с требованием.
-- `.clone()`, добавленный ради компилятора, означает, что не решено, кто владеет значением.
-- В итоговом сообщении укажи: какие команды запущены, что не проверено, какие исключения добавлены.
+After each Rust edit run `fplint --no-clippy <file>`.
+For a justified lint exception use `#[expect(lint, reason = "…")]`.
+For a custom rule use `// fplint: allow(rule): concrete reason`.
+Before handoff run `fplint`, `fplint verify` and `cargo test`.
+Report changed requirements, verification evidence and remaining uncertainty.

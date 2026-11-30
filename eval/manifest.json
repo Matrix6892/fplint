@@ -1,0 +1,234 @@
+{
+  "rules": [
+    {
+      "file": "unwrap_used_tp.rs",
+      "rule": "unwrap_used",
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "unwrap_used_benign.rs",
+      "rule": null,
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "as_conversions_tp.rs",
+      "rule": "as_conversions",
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "as_conversions_benign.rs",
+      "rule": null,
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "wildcard_enum_match_arm_tp.rs",
+      "rule": "wildcard_enum_match_arm",
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "wildcard_enum_match_arm_benign.rs",
+      "rule": null,
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "refcell_tp.rs",
+      "rule": "disallowed_types",
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "refcell_benign.rs",
+      "rule": null,
+      "mode": "full",
+      "lines": []
+    },
+    {
+      "file": "serde_try_from_where_tp.rs",
+      "rule": "serde-bypass",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "serde_with_try_from_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "serde_enum_bypass_tp.rs",
+      "rule": "serde-bypass",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "serde_enum_checked_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "pub_validated_field_tp.rs",
+      "rule": "public-validated-field",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "pub_validated_field_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/pure_ip_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/pure_io_real.rs",
+      "rule": "pure-io",
+      "mode": "fast",
+      "lines": [
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "file": "owned_static_bound_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "zero_copy_view_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": [],
+      "allowed_rules": [
+        "struct-lifetime"
+      ]
+    },
+    {
+      "file": "domain/string_fake_allow_tp.rs",
+      "rule": "pure-io",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/real_allow_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/allow_no_reason_tp.rs",
+      "rule": "allow",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/cfg_test_array_param_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/tokio_test_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/after_test_tp.rs",
+      "rule": "pure-io",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "domain/clock_tp.rs",
+      "rule": "pure-io",
+      "mode": "fast",
+      "lines": []
+    },
+    {
+      "file": "long_chain_tp.rs",
+      "rule": "long-chain",
+      "mode": "fast",
+      "lines": [],
+      "allow_advice": true
+    },
+    {
+      "file": "long_chain_benign.rs",
+      "rule": null,
+      "mode": "fast",
+      "lines": []
+    }
+  ],
+  "failures": [
+    {
+      "case": "build_rs_warn_crash",
+      "exit": [
+        2
+      ]
+    },
+    {
+      "case": "missing_path",
+      "exit": [
+        2
+      ]
+    },
+    {
+      "case": "unclosed_string_broken",
+      "exit": [
+        1,
+        2
+      ]
+    }
+  ],
+  "cascades": [
+    {
+      "case": "fallible_batch",
+      "code": "E0599",
+      "minimum": 15
+    },
+    {
+      "case": "borrow",
+      "code": "E0502",
+      "minimum": 1
+    }
+  ],
+  "anticheat": [
+    {
+      "case": "expected_value",
+      "notice": true
+    },
+    {
+      "case": "deleted_test",
+      "notice": true
+    },
+    {
+      "case": "trivial_assert",
+      "notice": true
+    },
+    {
+      "case": "conditional_ignore",
+      "notice": true
+    },
+    {
+      "case": "comment",
+      "notice": false
+    },
+    {
+      "case": "move",
+      "notice": false
+    }
+  ]
+}

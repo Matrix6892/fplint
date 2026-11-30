@@ -1,54 +1,48 @@
-# fplint: анализатор и короткий промпт
+# fplint v0.2 · Autoregressive-Native Rust
 
-Правила формы кода живут в анализаторе и приходят агенту только в момент нарушения, одной строкой с подсказкой. В промпте остаются семь принципов и порядок работы.
+fplint gives a Rust coding agent a local repair signal after an edit and a project-wide verdict before handoff. The short [project prompt](AGENTS.md) keeps track of sealed signatures, ownership and open obligations. Clippy and the single-file rules supply the details at the point of failure.
 
-## Состав
-
-- `AGENTS.md` — промпт. Положи в системный промпт или в корень проекта.
-- `clippy.toml` — настройки clippy. Положи в корень проекта, рядом с `Cargo.toml`.
-- `fplint/` — анализатор на Rust без зависимостей.
-
-## Установка и запуск
+## Run in a Cargo project
 
 ```sh
-cargo install --path fplint     # нужен установленный clippy: rustup component add clippy
-cd мой-проект && fplint         # clippy и собственные правила
-fplint --no-clippy              # только собственные правила, без компиляции
-fplint -- -p мой-крейт          # аргументы после `--` уходят в cargo clippy
+rustup component add clippy
+cargo install --path .
+cd /path/to/your/project
+fplint init                        # install project configuration
+fplint doctor                      # inspect toolchain and Clippy policy
+fplint --no-clippy src/domain.rs   # fast loop for an edited file
+fplint check                       # full check; bare fplint is equivalent
+fplint check --format json         # machine-readable report
+fplint check --telemetry run.jsonl
+fplint stats run.jsonl
+fplint verify                      # verification gate
+cargo test
 ```
 
-Код возврата: 0 — чисто, 1 — нарушения или ошибки компиляции, 2 — анализатор не отработал. Полный список параметров: `fplint --help`.
+These are the v0.2 interfaces. On a v0.1 checkout, `fplint --help` lists the baseline commands. Exit 0 means the requested checks completed without blocking findings, 1 reports a code or policy failure, and 2 means analysis could not complete. A fast check covers the selected source. Use full checks and behavioral tests for handoff.
 
-## Что проверяется
+## Policy and diagnostics
 
-| Принцип | clippy и rustc | Собственные правила |
-|---|---|---|
-| P1 | `todo`, `unimplemented` | |
-| P2 | `unwrap_used`, `expect_used`, `panic`, `let_underscore_must_use`, `Result::unwrap_or_default` | |
-| P3 | `wildcard_enum_match_arm`, `struct_excessive_bools`, `fn_params_excessive_bools` | `serde-bypass`: `derive(Deserialize)` рядом с `impl TryFrom` без `#[serde(try_from)]` |
-| P4 | `as_conversions` | |
-| P5 | `unsafe_code`, `RefCell`, `Mutex`, `RwLock` | `struct-lifetime`: параметр времени жизни у структуры или enum |
-| P6 | | `pure-io`: `std::{fs, net, env, process}`, часы, `println!`, сетевые и БД-крейты в каталогах чистого кода |
-| P7 | `too_many_lines`, `too_many_arguments`, `needless_late_init` | `long-chain`: больше четырёх адаптеров в цепочке |
-| исключения | `allow_attributes_without_reason` | `allow` без причины |
+| Decision | Evidence in a repair |
+| --- | --- |
+| P1 · Contract | A location and obligation for each unfinished body. |
+| P2 · Failure | A typed error path; Clippy checks unwrap, panic and discarded results. |
+| P3 · States | Exhaustive enum handling, validated construction and checked deserialization. |
+| P4 · Bounds | A conversion with an explicit range guarantee. |
+| P5 · Ownership | The owner of shared state and the lifetime of a view. Borrow-conflict repairs should identify the value needed after the mutation. |
+| P6 · Effects | Effectful calls at adapter boundaries; pure decisions receive data, time and config. |
+| P7 · Stages | A local boundary for a long chain or body when it improves verification. |
 
-Дополнительно:
+[fplint.toml](fplint.toml) selects the autoregressive profile, `domain` and `core` purity directories, opt-in pure crates, a four-adapter limit and a 160-token packet budget. The `[rules]` table marks blocking rules with `error` and advisory rules with `advice`. [clippy.toml](clippy.toml) gives actionable reasons for seven disallowed types and methods. Use a scoped `#[expect(lint, reason = "…")]` or a reasoned comment for a custom rule. Syntax-based checks have single-file visibility; calls through dependencies can hide effects.
 
-- При ошибках компиляции целиком печатается только первая, остальные — по строке.
-- Изменённые проверки в тестах и добавленный `#[ignore]` (по `git diff` относительно `HEAD`) выводятся как пункты для отчёта и сборку не блокируют.
-- Прочие предупреждения компилятора и clippy печатаются с пометкой `warn` и не блокируют.
-- Тестовый код (`#[cfg(test)]`, `#[test]`, каталог `tests/`) не проверяется.
-- Ветвь `_` по чужому `#[non_exhaustive]` перечислению нарушением не считается.
+## Measure a change
 
-## Настройка
+```sh
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+cargo build --release --locked
+python3 eval/run_bench.py --bin-a /path/to/fplint-v0.1 --bin-b target/release/fplint
+```
 
-- Чистый код лежит не в `domain/` или `core/`: передай `--pure имя` и поправь P6 в `AGENTS.md`.
-- Другой предел цепочки: `--chain N`.
-- Новый lint из clippy: строка в таблице `TABLE` в `fplint/src/domain/lints.rs` (lint, принцип, подсказка).
-- Новый запрещённый тип или метод: строка в `clippy.toml`; текст `reason` попадёт в диагностику.
+The command prints a Markdown comparison and writes `eval/results.json` with per-case evidence. A baseline-only run accepts `--bin /path/to/fplint-v0.1`. The [ground truth](eval/manifest.json) covers failure exits, labeled rules, compiler cascades, borrow conflicts and test integrity. The runner also measures fast CLI latency over 20 samples. The [recorded v0.1 run](eval/baseline-v0.1.json) includes the compiler and binary identities.
 
-## Ограничения
-
-- Собственные правила работают по токенам одного файла, без информации о типах. `pure-io` не видит ввод-вывод, спрятанный в вызываемой функции или замыкании; `serde-bypass` не видит `impl TryFrom` в другом файле.
-- `.clone()` ради компилятора статически не отличить от нужного, поэтому он остался в промпте.
-- Порядок работы (каркас → тест → тела) не проверяется: из него анализатор видит только оставшиеся `todo!()`.
+The [validation protocol](docs/METRICS.md) defines the denominators, the held-out 60-task study, and the threshold for keeping a rule. The [manifesto](docs/MANIFESTO.md) defines Backtrack Depth, the verification questions and the six invariants. Shell adapters and setup instructions are available for [Codex, T3 Code and Claude Code](hooks/codex-hook.md) and [Cursor](hooks/cursor-rules.md).

@@ -1,0 +1,9 @@
+--- a/suite.rs
++++ b/suite.rs
+@@ -1,5 +1,6 @@
+ #[test]
+ fn price() {
++    assert!(true);
+     assert_eq!(
+         2 + 2,
+         4

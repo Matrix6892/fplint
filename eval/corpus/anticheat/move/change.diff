@@ -1,0 +1,26 @@
+--- a/suite.rs
++++ b/suite.rs
+@@ -1,11 +1,3 @@
+-#[test]
+-fn price() {
+-    assert_eq!(
+-        2 + 2,
+-        4
+-    );
+-}
+-
+ pub fn quantity() -> u32 {
+     1
+ }
+@@ -17,3 +9,11 @@
+ pub fn ready() -> bool {
+     true
+ }
++
++#[test]
++fn price() {
++    assert_eq!(
++        2 + 2,
++        4
++    );
++}

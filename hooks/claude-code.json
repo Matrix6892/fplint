@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "file=$(jq -er '.tool_input.file_path') && cd \"$CLAUDE_PROJECT_DIR\" && hooks/post-edit.sh \"$file\" 1>&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
