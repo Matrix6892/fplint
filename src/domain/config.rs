@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 pub const CLIPPY_TOML_TEMPLATE: &str = include_str!("../../clippy.toml");
 pub const CONFIG_TEMPLATE: &str = r#"profile = "autoregressive"
+exclude = ["eval/corpus"]
 pure_dirs = ["domain", "core"]
 pure_crates = ["domain", "core"]
 forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom"]
@@ -47,6 +48,7 @@ pub struct PureConfig {
 pub struct Settings {
     pub profile: Profile,
     pub pure: PureConfig,
+    pub exclude: Vec<String>,
     pub chain_limit: usize,
     pub token_budget: usize,
     pub rules: BTreeMap<String, Option<Severity>>,
@@ -56,10 +58,18 @@ pub struct Settings {
 impl Settings {
     pub fn builtin() -> Self {
         let names = |values: &[&str]| values.iter().map(|s| s.to_string()).collect();
-        let keys =
-            ["profile", "pure_dirs", "pure_crates", "forbidden_io_crates", "chain_limit", "token_budget"];
+        let keys = [
+            "profile",
+            "exclude",
+            "pure_dirs",
+            "pure_crates",
+            "forbidden_io_crates",
+            "chain_limit",
+            "token_budget",
+        ];
         Self {
             profile: Profile::Autoregressive,
+            exclude: names(&["eval/corpus"]),
             pure: PureConfig {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),
@@ -78,12 +88,18 @@ impl Settings {
             chain_limit: 4,
             token_budget: 160,
             rules: BTreeMap::new(),
-            provenance: keys.into_iter().map(|k| (k.to_owned(), Origin::Builtin)).collect(),
+            provenance: keys
+                .into_iter()
+                .map(|k| (k.to_owned(), Origin::Builtin))
+                .collect(),
         }
     }
 
     pub fn options(&self) -> super::rules::Options {
-        super::rules::Options { pure_names: self.pure.pure_dirs.clone(), chain_limit: self.chain_limit }
+        super::rules::Options {
+            pure_names: self.pure.pure_dirs.clone(),
+            chain_limit: self.chain_limit,
+        }
     }
 
     pub fn explanation(&self) -> String {
@@ -91,6 +107,7 @@ impl Settings {
         for (key, source) in &self.provenance {
             let value = match key.as_str() {
                 "profile" => format!("{:?}", self.profile).to_lowercase(),
+                "exclude" => format!("{:?}", self.exclude),
                 "pure_dirs" => format!("{:?}", self.pure.pure_dirs),
                 "pure_crates" => format!("{:?}", self.pure.pure_crates),
                 "forbidden_io_crates" => format!("{:?}", self.pure.forbidden_io_crates),
@@ -112,6 +129,13 @@ impl Settings {
 
     pub fn apply_rules(&self, findings: &mut Vec<Finding>) {
         findings.retain_mut(|f| match self.rules.get(&f.rule) {
+            _ if matches!(f.rule.as_str(), "syntax-error" | "survived-mutant") => true,
+            None if self.profile == Profile::Autoregressive
+                && matches!(f.rule.as_str(), "struct-lifetime" | "long-chain") =>
+            {
+                f.severity = Severity::Advice;
+                true
+            }
             None => true,
             Some(None) => false,
             Some(Some(level)) => {
@@ -136,6 +160,7 @@ impl Settings {
             } else {
                 match key.as_str() {
                     "profile" => config.profile = Profile::parse(value.string()?)?,
+                    "exclude" => config.exclude = value.strings()?,
                     "pure_dirs" => config.pure.pure_dirs = value.strings()?,
                     "pure_crates" => config.pure.pure_crates = value.strings()?,
                     "forbidden_io_crates" => config.pure.forbidden_io_crates = value.strings()?,
@@ -384,7 +409,12 @@ mod tests {
         assert_eq!(s.pure.pure_dirs, ["foo"]);
         assert_eq!(s.rules["x"], Some(Severity::Warn));
         assert!(matches!(s.provenance["profile"], Origin::Builtin));
-        for bad in ["chain_limit=-1", "unknown=3", "profile='other'", "chain_limit=3\nchain_limit=4"] {
+        for bad in [
+            "chain_limit=-1",
+            "unknown=3",
+            "profile='other'",
+            "chain_limit=3\nchain_limit=4",
+        ] {
             assert!(Settings::parse(bad, std::path::Path::new("settings")).is_err());
         }
     }

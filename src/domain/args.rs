@@ -167,7 +167,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
 
-    if !paths.is_empty() && action != Action::Check {
+    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify) {
         return Err("unexpected path after subcommand".into());
     }
     if !paths.is_empty() {
@@ -225,11 +225,13 @@ impl Config {
         args.extend(options.iter().map(|s| s.to_string()));
         if self.scope == Scope::Staged {
             args.push("--cached".into());
-        } else {
+        }
+        if self.scope != Scope::Staged || base != "HEAD" {
             args.push("--end-of-options".into());
             args.push(base.to_owned());
         }
-        args.extend(["--".into(), ".".into()]);
+        args.push("--".into());
+        args.extend(self.paths.iter().cloned());
         args
     }
 }
@@ -293,12 +295,25 @@ mod tests {
         let config = run(&[]);
         assert_eq!(config.paths, vec!["."]);
         assert_eq!(config.pure_names, vec!["domain", "core"]);
-        assert_eq!((config.chain_limit, config.base.as_str(), config.run_clippy), (4, "HEAD", true));
+        assert_eq!(
+            (config.chain_limit, config.base.as_str(), config.run_clippy),
+            (4, "HEAD", true)
+        );
     }
 
     #[test]
     fn flags_paths_and_cargo_args() {
-        let config = run(&["--no-clippy", "--pure", "rules", "--chain", "3", "crates/a", "--", "-p", "a"]);
+        let config = run(&[
+            "--no-clippy",
+            "--pure",
+            "rules",
+            "--chain",
+            "3",
+            "crates/a",
+            "--",
+            "-p",
+            "a",
+        ]);
         assert_eq!(config.paths, vec!["crates/a"]);
         assert_eq!(config.pure_names, vec!["rules"]);
         assert_eq!((config.chain_limit, config.run_clippy), (3, false));

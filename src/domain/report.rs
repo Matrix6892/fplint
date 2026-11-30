@@ -55,7 +55,9 @@ impl Severity {
 pub fn stable_id(rule: &str, file: &str, context: &str) -> String {
     let normalized = context.split_whitespace().collect::<Vec<_>>().join(" ");
     let key = [rule, file, &normalized].join("\0");
-    let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3));
+    let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+    });
     format!("{hash:016x}")
 }
 
@@ -149,6 +151,12 @@ pub struct Obligation {
 
 #[derive(Debug, Default)]
 pub struct Report {
+    pub prior_sources: BTreeMap<String, Option<String>>,
+    pub regression_tests_changed: bool,
+    pub repair_packet: Option<String>,
+    pub changed_lines: BTreeMap<String, Vec<usize>>,
+    pub verify_cargo: Option<String>,
+    pub suppressed_rules: Vec<String>,
     pub token_budget: Option<usize>,
     pub obligations: Vec<Obligation>,
     pub coverage: Coverage,
@@ -185,18 +193,28 @@ pub fn verdict(report: &Report) -> Verdict {
 fn render(report: &Report, full: bool) -> String {
     let mut lines: Vec<String> = Vec::new();
 
-    for (i, error) in report.errors.iter().enumerate() {
-        let detail = if (i == 0 || full) && !error.rendered.is_empty() {
-            error.rendered.trim_end().to_owned()
-        } else {
-            format!("{}:{} error: {}", error.file, error.line, error.message)
-        };
-        lines.push(detail);
+    if let Some(packet) = &report.repair_packet {
+        lines.push(packet.clone());
+    } else {
+        for (i, error) in report.errors.iter().enumerate() {
+            let detail = if (i == 0 || full) && !error.rendered.is_empty() {
+                error.rendered.trim_end().to_owned()
+            } else {
+                format!("{}:{} error: {}", error.file, error.line, error.message)
+            };
+            lines.push(detail);
+        }
     }
     lines.extend(report.findings.iter().map(|f| {
-        let label =
-            if f.severity == Severity::Error { String::new() } else { format!("{} ", f.severity.label()) };
-        format!("{}:{} {label}{} {}: {}", f.file, f.line, f.principle, f.rule, f.hint)
+        let label = if f.severity == Severity::Error {
+            String::new()
+        } else {
+            format!("{} ", f.severity.label())
+        };
+        format!(
+            "{}:{} {label}{} {}: {}",
+            f.file, f.line, f.principle, f.rule, f.hint
+        )
     }));
     lines.extend(report.warnings.iter().map(|w| {
         let level = if w.denied { "deny" } else { "warn" };
@@ -207,7 +225,12 @@ fn render(report: &Report, full: bool) -> String {
             budget_diagnostics(&mut lines, budget);
         }
     }
-    lines.extend(report.notices.iter().map(|n| format!("{}: {}", n.file, n.message)));
+    lines.extend(
+        report
+            .notices
+            .iter()
+            .map(|n| format!("{}: {}", n.file, n.message)),
+    );
     lines.extend(report.tool_problems.iter().map(|p| format!("fplint: {p}")));
     lines.extend(summary(report));
 
@@ -216,7 +239,7 @@ fn render(report: &Report, full: bool) -> String {
     text
 }
 
-/// Approximate the token budget with four UTF-8 bytes per token. Keep the first
+/// Approximate the token budget with four Unicode scalars per token. Keep the first
 /// diagnostic actionable even when it alone exceeds the budget.
 fn budget_diagnostics(lines: &mut Vec<String>, tokens: usize) {
     let mut used = 0usize;
@@ -225,7 +248,7 @@ fn budget_diagnostics(lines: &mut Vec<String>, tokens: usize) {
         .iter()
         .take_while(|s| {
             let first = used == 0;
-            used = used.saturating_add(s.len() + 1);
+            used = used.saturating_add(s.chars().count() + 1);
             first || used <= bytes
         })
         .count();
@@ -238,7 +261,7 @@ fn budget_diagnostics(lines: &mut Vec<String>, tokens: usize) {
 
 fn summary(report: &Report) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    if !report.errors.is_empty() {
+    if !report.errors.is_empty() && report.repair_packet.is_none() {
         lines.push(format!(
             "fplint: код не компилируется, ошибок: {}. Исправь первую и перезапусти.",
             report.errors.len()
@@ -253,7 +276,9 @@ fn summary(report: &Report) -> Vec<String> {
     }
     let denied = report.warnings.iter().filter(|w| w.denied).count();
     if denied > 0 {
-        lines.push(format!("fplint: lint уровня deny: {denied}. Сборка с ними не проходит."));
+        lines.push(format!(
+            "fplint: lint уровня deny: {denied}. Сборка с ними не проходит."
+        ));
     }
     if verdict(report) == Verdict::Clean {
         lines.push("fplint: чисто".to_string());
@@ -268,36 +293,6 @@ fn per_principle(findings: &[Finding]) -> String {
     }
     let parts: Vec<String> = counts.iter().map(|(p, n)| format!("{p}×{n}")).collect();
     parts.join(", ")
-}
-
-pub fn obligations(file: &str, src: &str) -> Vec<Obligation> {
-    let tokens = super::lexer::lex(src);
-    let mut scopes: Vec<Option<String>> = Vec::new();
-    let mut function = None;
-    let mut result = Vec::new();
-    for (i, t) in tokens.iter().enumerate() {
-        let next = tokens.get(i + 1);
-        if t.is_ident("fn") {
-            function = next.and_then(|t| t.ident()).map(str::to_owned);
-        } else if t.is_punct('{') {
-            scopes.push(function.take());
-        } else if t.is_punct('}') {
-            scopes.pop();
-        } else if t.is_punct(';') {
-            function = None;
-        } else if let Some(kind @ ("todo" | "unimplemented")) = t.ident() {
-            if next.is_some_and(|n| n.is_punct('!')) {
-                let name = scopes.iter().rev().flatten().next().map(String::as_str).unwrap_or("<unknown>");
-                result.push(Obligation {
-                    file: file.into(),
-                    line: t.line,
-                    fn_name: name.into(),
-                    kind: kind.into(),
-                });
-            }
-        }
-    }
-    result
 }
 
 pub fn deduplicate(report: &mut Report) {
@@ -335,9 +330,14 @@ pub fn render_json(r: &Report) -> String {
         Verdict::Clean => "clean",
         Verdict::Violations => "violations",
     };
+    let visible = if r.repair_packet.is_some() {
+        r.errors.first().map(std::slice::from_ref).unwrap_or_default()
+    } else {
+        &r.errors
+    };
     let errors = array(
-        &r.errors,
-        |e| object!(file=>quote(&e.file),line=>e.line,message=>quote(&e.message),rendered=>quote(&e.rendered)),
+        visible,
+        |e| object!(file=>quote(&e.file),line=>e.line,message=>quote(&e.message),rendered=>quote(r.repair_packet.as_deref().unwrap_or(&e.rendered))),
     );
     let findings = array(&r.findings, |f| {
         object!(file=>quote(&f.file),line=>f.line,col=>f.col,rule=>quote(&f.rule),
@@ -351,11 +351,18 @@ pub fn render_json(r: &Report) -> String {
         &r.obligations,
         |o| object!(file=>quote(&o.file),line=>o.line,fn_name=>quote(&o.fn_name),kind=>quote(&o.kind)),
     );
-    let notices = array(&r.notices, |n| object!(file=>quote(&n.file),message=>quote(&n.message)));
-    let ratio =
-        r.coverage.raw_clippy_bytes.saturating_mul(1000).checked_div(r.coverage.rendered_bytes).unwrap_or(0);
+    let notices = array(
+        &r.notices,
+        |n| object!(file=>quote(&n.file),message=>quote(&n.message)),
+    );
+    let ratio = r
+        .coverage
+        .raw_clippy_bytes
+        .saturating_mul(1000)
+        .checked_div(r.coverage.rendered_bytes)
+        .unwrap_or(0);
     object!(schema_version=>2, verdict=>quote(status),coverage=>coverage_json(&r.coverage),tool_problems=>array(&r.tool_problems, |s| quote(s)),
-        errors=>errors,findings=>findings,warnings=>warnings,notices=>notices,obligations=>obligations,
+        error_count=>r.errors.len(), repair_packet=>r.repair_packet.as_deref().map(quote).unwrap_or_else(||"null".into()),errors=>errors,findings=>findings,warnings=>warnings,notices=>notices,obligations=>obligations,
         compression_ratio=>format!("{}.{:03}",ratio/1000,ratio%1000))
 }
 
@@ -399,7 +406,10 @@ mod tests {
 
     #[test]
     fn incomplete_report_and_nonblocking_severities() {
-        let mut r = Report { findings: vec![finding(1, Principle::P5)], ..Report::default() };
+        let mut r = Report {
+            findings: vec![finding(1, Principle::P5)],
+            ..Report::default()
+        };
         for severity in [Severity::Warn, Severity::Advice] {
             r.findings[0].severity = severity;
             assert_eq!(verdict(&r), Verdict::Clean);
@@ -417,7 +427,10 @@ mod tests {
             message: "bad".into(),
             rendered: String::new(),
         };
-        let mut r = Report { errors: vec![error(3), error(1), error(3)], ..Report::default() };
+        let mut r = Report {
+            errors: vec![error(3), error(1), error(3)],
+            ..Report::default()
+        };
         deduplicate(&mut r);
         assert_eq!(r.errors, vec![error(3), error(1)]);
         let before = Finding::source("x", 1, Principle::P1, "r", "hint".into(), &["  todo!()"]);
@@ -435,7 +448,11 @@ mod tests {
     #[test]
     fn findings_are_counted_per_principle() {
         let report = Report {
-            findings: vec![finding(1, Principle::P2), finding(2, Principle::P2), finding(3, Principle::P5)],
+            findings: vec![
+                finding(1, Principle::P2),
+                finding(2, Principle::P2),
+                finding(3, Principle::P5),
+            ],
             ..Report::default()
         };
         let text = render(&report, false);
@@ -453,18 +470,26 @@ mod tests {
             message: "unused".to_string(),
             denied,
         };
-        let soft = Report { warnings: vec![warning(false)], ..Report::default() };
+        let soft = Report {
+            warnings: vec![warning(false)],
+            ..Report::default()
+        };
         assert_eq!(verdict(&soft), Verdict::Clean);
         assert!(render(&soft, false).starts_with("src/a.rs:4 warn unused_variables: unused\n"));
-        let hard = Report { warnings: vec![warning(true)], ..Report::default() };
+        let hard = Report {
+            warnings: vec![warning(true)],
+            ..Report::default()
+        };
         assert_eq!(verdict(&hard), Verdict::Violations);
         assert!(render(&hard, false).contains("src/a.rs:4 deny unused_variables"));
     }
 
     #[test]
     fn tool_problem_alone_is_not_a_violation() {
-        let report =
-            Report { tool_problems: vec!["clippy недоступен".to_string()], ..Report::default() };
+        let report = Report {
+            tool_problems: vec!["clippy недоступен".to_string()],
+            ..Report::default()
+        };
         assert_eq!(verdict(&report), Verdict::ToolFailure);
     }
 }

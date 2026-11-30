@@ -11,3 +11,6 @@ pub mod rules;
 
 pub mod config;
 pub mod metadata;
+pub mod repair;
+pub mod mutate;
+pub mod telemetry;

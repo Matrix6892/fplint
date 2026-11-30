@@ -41,7 +41,31 @@ pub enum Level {
 
 /// Диагностика компилятора с основным местом в коде.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub file: String,
+    pub line_start: usize,
+    pub column_start: usize,
+    pub line_end: usize,
+    pub column_end: usize,
+    pub label: Option<String>,
+    pub text: Vec<String>,
+    pub is_primary: bool,
+    pub suggested_replacement: Option<String>,
+    pub suggestion_applicability: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Child {
+    pub level: String,
+    pub message: String,
+    pub spans: Vec<Span>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub package_id: Option<String>,
+    pub spans: Vec<Span>,
+    pub children: Vec<Child>,
     pub level: Level,
     pub code: Option<String>,
     pub message: String,
@@ -62,22 +86,25 @@ pub enum Classified {
 
 /// Одна строка вывода `cargo --message-format=json`.
 /// `None` — строка не про код: сборочные события, итоги без места в коде, не-JSON.
-#[cfg(test)]
-fn parse_cargo_line(line: &str) -> Option<Diagnostic> {
+pub fn parse_cargo_line(line: &str) -> Option<Diagnostic> {
     match cargo_event(line).ok()? {
-        CargoEvent::Diagnostic(d) => Some(d),
-        _ => None,
+        CargoEvent::Diagnostic(d) => Some(*d),
+        CargoEvent::Other | CargoEvent::Finished(_) => None,
     }
 }
 
 pub enum CargoEvent {
-    Diagnostic(Diagnostic),
+    Diagnostic(Box<Diagnostic>),
     Finished(bool),
     Other,
 }
 
 pub fn cargo_event(line: &str) -> Result<CargoEvent, String> {
     let event = json::parse(line).map_err(|e| format!("invalid cargo JSON at byte {}", e.at))?;
+    classify_event(&event)
+}
+
+fn classify_event(event: &Json) -> Result<CargoEvent, String> {
     match event
         .get("reason")
         .and_then(Json::text)
@@ -87,12 +114,12 @@ pub fn cargo_event(line: &str) -> Result<CargoEvent, String> {
             Some(Json::Bool(ok)) => Ok(CargoEvent::Finished(*ok)),
             _ => Err("invalid build-finished event".into()),
         },
-        "compiler-message" => diagnostic(event.get("message").ok_or("missing diagnostic")?),
+        "compiler-message" => diagnostic(event, event.get("message").ok_or("missing diagnostic")?),
         _ => Ok(CargoEvent::Other),
     }
 }
 
-fn diagnostic(message: &Json) -> Result<CargoEvent, String> {
+fn diagnostic(event: &Json, message: &Json) -> Result<CargoEvent, String> {
     let level = match message
         .get("level")
         .and_then(Json::text)
@@ -103,17 +130,32 @@ fn diagnostic(message: &Json) -> Result<CargoEvent, String> {
         "note" | "failure-note" | "help" => return Ok(CargoEvent::Other),
         other => return Err(format!("unknown diagnostic level: {other}")),
     };
-    let spans = message.get("spans").map(Json::items).unwrap_or(&[]);
-    let primary = spans
-        .iter()
-        .find(|span| span.get("is_primary").is_some_and(Json::is_true));
-    if primary.is_none() && level == Level::Warning {
+    let spans = read_spans(message);
+    let primary = spans.iter().find(|span| span.is_primary);
+    if level == Level::Warning && primary.is_none() {
         return Ok(CargoEvent::Other);
     }
+    let location = primary;
+    let file = location
+        .map(|s| s.file.clone())
+        .unwrap_or_else(|| "<unknown>".into());
+    let line = location.map_or(0, |s| s.line_start);
+    let children: Vec<_> = items(message, "children")
+        .iter()
+        .map(|child| Child {
+            level: string(child, "level").unwrap_or_default(),
+            message: string(child, "message").unwrap_or_default(),
+            spans: read_spans(child),
+        })
+        .collect();
+    let notes = children
+        .iter()
+        .filter(|n| n.level == "note")
+        .map(|n| n.message.clone())
+        .collect();
     let text_of = |value: Option<&Json>| value.and_then(Json::text).unwrap_or("").to_string();
-    let notes = message.get("children").map(Json::items).unwrap_or(&[]);
 
-    Ok(CargoEvent::Diagnostic(Diagnostic {
+    Ok(CargoEvent::Diagnostic(Box::new(Diagnostic {
         level,
         code: message
             .get("code")
@@ -121,37 +163,48 @@ fn diagnostic(message: &Json) -> Result<CargoEvent, String> {
             .and_then(Json::text)
             .map(str::to_string),
         message: text_of(message.get("message")),
-        notes: notes
-            .iter()
-            .filter(|note| is_note(note))
-            .map(|note| text_of(note.get("message")))
-            .collect(),
-        file: primary
-            .and_then(|p| p.get("file_name"))
-            .and_then(Json::text)
-            .unwrap_or("<unknown>")
-            .into(),
-        col: primary
-            .and_then(|p| p.get("column_start"))
-            .and_then(Json::number)
-            .unwrap_or(0),
-        context: primary
-            .and_then(|p| p.get("text"))
-            .and_then(|t| t.items().first())
-            .and_then(|t| t.get("text"))
-            .and_then(Json::text)
-            .unwrap_or("")
-            .into(),
-        line: primary
-            .and_then(|p| p.get("line_start"))
-            .and_then(Json::number)
-            .unwrap_or(0),
+        col: location.map_or(0, |p| p.column_start),
+        context: location.and_then(|p| p.text.first()).cloned().unwrap_or_default(),
+        notes,
+        file,
+        line,
+        spans,
+        children,
+        package_id: string(event, "package_id"),
         rendered: text_of(message.get("rendered")),
-    }))
+    })))
 }
 
-fn is_note(child: &Json) -> bool {
-    child.get("level").and_then(Json::text) == Some("note")
+fn items<'a>(obj: &'a Json, key: &str) -> &'a [Json] {
+    obj.get(key).map(Json::items).unwrap_or(&[])
+}
+
+fn string(obj: &Json, key: &str) -> Option<String> {
+    obj.get(key)?.text().map(str::to_owned)
+}
+
+fn read_spans(obj: &Json) -> Vec<Span> {
+    items(obj, "spans")
+        .iter()
+        .map(|s| {
+            let number = |key| s.get(key).and_then(Json::number).unwrap_or(0);
+            Span {
+                file: string(s, "file_name").unwrap_or_default(),
+                line_start: number("line_start"),
+                column_start: number("column_start"),
+                line_end: number("line_end"),
+                column_end: number("column_end"),
+                label: string(s, "label"),
+                text: items(s, "text")
+                    .iter()
+                    .filter_map(|row| string(row, "text"))
+                    .collect(),
+                is_primary: s.get("is_primary").is_some_and(Json::is_true),
+                suggested_replacement: string(s, "suggested_replacement"),
+                suggestion_applicability: string(s, "suggestion_applicability"),
+            }
+        })
+        .collect()
 }
 
 /// Для `#[non_exhaustive]` перечисления из другого крейта ветвь `_` обязательна:
@@ -225,7 +278,15 @@ pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Opti
     let mut finished = None;
     let mut explained = false;
     for line in stdout.lines() {
-        match cargo_event(line)? {
+        let event = json::parse(line).map_err(|e| format!("invalid cargo JSON at byte {}", e.at))?;
+        if event.get("reason").and_then(Json::text) == Some("compiler-message") {
+            r.coverage.raw_clippy_bytes += event
+                .get("message")
+                .and_then(|m| m.get("rendered"))
+                .and_then(Json::text)
+                .map_or(0, str::len);
+        }
+        match classify_event(&event)? {
             CargoEvent::Other => {}
             CargoEvent::Finished(ok) => {
                 if finished.replace(ok).is_some() {
@@ -234,7 +295,7 @@ pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Opti
             }
             CargoEvent::Diagnostic(d) => {
                 let denied = d.level == Level::Error;
-                match classify(d) {
+                match classify(*d) {
                     Some(Classified::Error(e)) => {
                         explained = true;
                         r.errors.push(e);
@@ -266,7 +327,6 @@ pub fn build_result(stdout: &str, r: &mut super::report::Report) -> Result<(Opti
 
 pub fn record_build(
     stdout: &[u8],
-    stderr_bytes: usize,
     exit_ok: bool,
     cause: &str,
     r: &mut super::report::Report,
@@ -274,7 +334,7 @@ pub fn record_build(
     let c = &mut r.coverage;
     c.clippy_ran = true;
     c.clippy_exit_ok = exit_ok;
-    c.raw_clippy_bytes = stdout.len() + stderr_bytes;
+
     let stdout = std::str::from_utf8(stdout).map_err(|e| format!("cargo clippy: {e}"))?;
     let (finished, explained) = build_result(stdout, r).map_err(|e| format!("{e}: {}", cause))?;
     r.coverage.build_finished_ok = finished == Some(true);
@@ -374,7 +434,7 @@ mod tests {
         let error = line("error", "null", false);
         let done = r#"{"reason":"build-finished","success":false}"#;
         let mut r = Report::default();
-        record_build(format!("{error}\n{done}").as_bytes(), 0, false, "failure", &mut r).unwrap();
+        record_build(format!("{error}\n{done}").as_bytes(), false, "failure", &mut r).unwrap();
         assert_eq!((&*r.errors[0].file, r.errors[0].line), ("<unknown>", 0));
         assert_eq!(verdict(&r), Verdict::Violations);
         for stream in [
@@ -384,7 +444,7 @@ mod tests {
             "",
             r#"{"reason":"build-finished","success":0}"#,
         ] {
-            assert!(record_build(stream.as_bytes(), 0, true, "cause", &mut Report::default()).is_err());
+            assert!(record_build(stream.as_bytes(), true, "cause", &mut Report::default()).is_err());
         }
         assert!(matches!(
             cargo_event(r#"{"reason":"compiler-artifact"}"#),

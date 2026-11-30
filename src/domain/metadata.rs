@@ -12,6 +12,7 @@ pub struct Package {
     pub manifest_path: PathBuf,
     pub root_dir: PathBuf,
     pub dependencies: Vec<String>,
+    pub source_roots: Vec<PathBuf>,
 }
 pub struct WorkspaceMeta {
     pub workspace_root: PathBuf,
@@ -64,12 +65,30 @@ pub fn parse(src: &str) -> Result<WorkspaceMeta, String> {
                 _ => return Err("metadata: invalid dependency kind".into()),
             }
         }
+        let mut source_roots = Vec::new();
+        for target in items(pkg, "targets")? {
+            let kinds = items(target, "kind")?;
+            if kinds
+                .iter()
+                .any(|k| matches!(k.text(), Some("test" | "example" | "bench")))
+            {
+                continue;
+            }
+            let src = PathBuf::from(text(target, "src_path")?);
+            let root = if kinds.iter().any(|k| k.text() == Some("custom-build")) {
+                src
+            } else {
+                src.parent().ok_or("target has no parent")?.to_owned()
+            };
+            source_roots.push(root);
+        }
         packages.push(Package {
             id,
             name,
             manifest_path,
             root_dir,
             dependencies,
+            source_roots,
         });
     }
     if packages.len() != members.len() {

@@ -1,6 +1,14 @@
 //! Изменения в проверках тестов по выводу `git diff -U0`.
 //! Правка проверки бывает законной, поэтому это не нарушение, а пункт для отчёта.
 
+mod patch;
+pub use patch::{parse_unified_diff, parse_unified_diff_with_prefixes, FileDiff, HunkRange};
+mod integrity;
+pub(super) mod syntax;
+pub use integrity::{
+    audit_test_integrity, test_functions, IntegrityKind, TestFunction, TestIntegrityNotice,
+};
+
 use super::report::Notice;
 use std::collections::BTreeMap;
 
@@ -11,35 +19,33 @@ struct Changes {
 }
 
 pub fn changed_checks(diff: &str) -> Vec<Notice> {
-    let mut per_file: BTreeMap<String, Changes> = BTreeMap::new();
-    let mut file: Option<String> = None;
-    let mut in_hunk = false;
-
-    for line in diff.lines() {
-        if line.starts_with("diff --git") {
-            in_hunk = false;
-            file = None;
-        } else if line.starts_with("@@") {
-            in_hunk = true;
-        } else if !in_hunk {
-            // Заголовок файла: `--- a/путь` и `+++ b/путь`; у удалённого файла второй — /dev/null.
-            let old = line.strip_prefix("--- a/");
-            let new = line.strip_prefix("+++ b/");
-            if let Some(path) = new.or(old) {
-                file = Some(path.to_string());
-            }
-        } else if let Some(path) = file.as_ref().filter(|path| path.ends_with(".rs")) {
-            let changes = per_file.entry(path.clone()).or_default();
-            if line.starts_with('-') && line.contains("assert") {
-                changes.removed_checks += 1;
-            }
-            if line.starts_with('+') && line.contains("#[ignore") {
-                changes.added_ignores += 1;
-            }
+    let mut per_file = BTreeMap::<String, Changes>::new();
+    for p in patch::patches(diff, "a/", "b/") {
+        let Some(path) = p
+            .file
+            .new_path
+            .or(p.file.old_path)
+            .filter(|f| f.ends_with(".rs"))
+        else {
+            continue;
+        };
+        let changes = per_file.entry(path).or_default();
+        for (old, new) in p.edits {
+            let minus = syntax::words(&old);
+            changes.removed_checks += minus
+                .windows(2)
+                .filter(|w| matches!(w, [name,bang] if integrity::assertion_macro(&name.text) && bang.text=="!"))
+                .count();
+            changes.added_ignores += syntax::words(&new)
+                .windows(3)
+                .filter(|w| matches!(w,[a,b,c] if a.text=="#" && b.text=="[" && c.text=="ignore"))
+                .count();
         }
     }
-
-    per_file.into_iter().flat_map(|(file, changes)| notices(&file, &changes)).collect()
+    per_file
+        .into_iter()
+        .flat_map(|(f, c)| notices(&f, &c))
+        .collect()
 }
 
 fn notices(file: &str, changes: &Changes) -> Vec<Notice> {
@@ -100,7 +106,8 @@ diff --git a/README.md b/README.md
 
     #[test]
     fn removed_line_that_looks_like_a_header_is_still_counted() {
-        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +0,0 @@\n--- assert!(x);\n";
+        let diff =
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +0,0 @@\n--- assert!(x);\n";
         assert_eq!(changed_checks(diff).len(), 1);
     }
 }

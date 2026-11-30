@@ -1,13 +1,19 @@
 //! Filesystem and subprocess boundary for the verification oracle.
-mod domain;
+pub mod domain;
+mod events;
+mod git;
+use git::git_changes;
+mod signatures;
+mod verification;
 
 use domain::{
-    args::{self, Action, Command, Config, Flag, Format, Scope},
+    args::{self, Action, Command, Config, Flag, Scope},
     config::{self, Settings},
     diff, lints,
     metadata::{self, Selection, WorkspaceMeta},
+    repair,
     report::{self, Report, Verdict},
-    rules::{self, Options},
+    rules,
 };
 use std::{
     collections::BTreeSet,
@@ -32,23 +38,32 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Config) -> ExitCode {
+    if let Action::Stats(path) = &cli.action {
+        return match events::stats(path) {
+            Ok(text) => {
+                println!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("fplint: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    let start = std::time::Instant::now();
     let mut r = Report::default();
     if let Err(problem) = execute(cli, &mut r) {
         r.tool_problems.push(problem);
     }
     report::deduplicate(&mut r);
+    let full = cli.flags.contains(&Flag::Full);
+    let mut output = report::rendered(&mut r, &cli.format, full);
     if let Some(path) = &cli.telemetry {
-        let line = report::rendered(&mut r, &Format::Json, false);
-        let appended = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .and_then(|mut f| f.write_all(line.as_bytes()));
-        if let Err(e) = appended {
-            r.tool_problems.push(format!("{path}: {e}"));
+        if let Err(error) = events::append(path, cli, &r, start.elapsed()) {
+            r.tool_problems.push(error);
+            output = report::rendered(&mut r, &cli.format, full);
         }
     }
-    let output = report::rendered(&mut r, &cli.format, cli.flags.contains(&Flag::Full));
     if let Err(e) = std::io::stdout().lock().write_all(output.as_bytes()) {
         eprintln!("fplint: {e}");
         return ExitCode::from(2);
@@ -62,7 +77,9 @@ fn run(cli: &Config) -> ExitCode {
 
 fn optional_text(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
-        Ok(_) => fs::read_to_string(path).map(Some).map_err(|e| format!("{}: {e}", path.display())),
+        Ok(_) => fs::read_to_string(path)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display())),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
@@ -74,23 +91,39 @@ fn settings(root: &Path, cli: &Config) -> Result<Settings, String> {
 }
 
 fn execute(cli: &Config, r: &mut Report) -> Result<(), String> {
-    match &cli.action {
-        Action::Stats(_) | Action::Verify => return Err(format!("{:?} is not implemented", cli.action)),
-        Action::Check | Action::Init | Action::Doctor => {}
-    }
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let selection = Selection::from_args(&cli.cargo_args)?;
-    let manifest = locate_manifest(&cwd, &selection)?;
+    let local_file_check = cli.action == Action::Check
+        && !cli.run_clippy
+        && !selection.explicit()
+        && cli.flags.contains(&Flag::ExplicitPaths)
+        && cli.paths.iter().all(|p| Path::new(p).is_file());
+    let manifest = if local_file_check {
+        None
+    } else {
+        locate_manifest(&cwd, &selection)?
+    };
     let meta = manifest.as_deref().map(workspace).transpose()?;
     r.coverage.metadata_ok = meta.is_some();
-    let root = meta.as_ref().map(|m| m.workspace_root.as_path()).unwrap_or(&cwd);
+    let root = meta
+        .as_ref()
+        .map(|m| m.workspace_root.as_path())
+        .or_else(|| {
+            local_file_check
+                .then(|| cwd.ancestors().find(|p| p.join("fplint.toml").is_file()))
+                .flatten()
+        })
+        .unwrap_or(&cwd);
     if cli.action == Action::Init {
         return init(root, cli.flags.contains(&Flag::Force));
     }
     let s = settings(root, cli)?;
     r.token_budget = Some(s.token_budget);
     if cli.flags.contains(&Flag::ExplainConfig) {
-        r.notices.push(report::Notice { file: "fplint.toml".into(), message: s.explanation() });
+        r.notices.push(report::Notice {
+            file: "fplint.toml".into(),
+            message: s.explanation(),
+        });
     }
     let dirs = metadata::selected_roots(
         meta.as_ref(),
@@ -108,11 +141,19 @@ fn execute(cli: &Config, r: &mut Report) -> Result<(), String> {
         } else {
             None
         };
-        scan(cli, &cwd, &dirs, boundary, &s.options(), r)?;
-        if cli.run_clippy {
-            run_clippy(cli, r)?;
+        scan(cli, &cwd, &dirs, boundary, &s, r)?;
+        if cli.action == Action::Verify {
+            verification::run(cli, root, &cwd, r)?;
+        } else if cli.run_clippy {
+            run_clippy(cli, manifest.as_deref(), r)?;
         }
     }
+    r.suppressed_rules = s
+        .rules
+        .iter()
+        .filter(|(_, level)| level.is_none())
+        .map(|(name, _)| name.clone())
+        .collect();
     s.apply_rules(&mut r.findings);
     Ok(())
 }
@@ -123,19 +164,30 @@ fn locate_manifest(cwd: &Path, selection: &Selection) -> Result<Option<PathBuf>,
     }
     for parent in cwd.ancestors() {
         let path = parent.join("Cargo.toml");
-        if path.try_exists().map_err(|e| format!("{}: {e}", path.display()))? {
+        if path
+            .try_exists()
+            .map_err(|e| format!("{}: {e}", path.display()))?
+        {
             return canonical(&path).map(Some);
         }
     }
     Ok(None)
 }
 fn canonical(path: &Path) -> Result<PathBuf, String> {
-    path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))
+    path.canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn workspace(manifest: &Path) -> Result<WorkspaceMeta, String> {
     let mut cmd = Process::new("cargo");
-    cmd.args(["metadata", "--no-deps", "--format-version", "1", "--manifest-path"]).arg(manifest);
+    cmd.args([
+        "metadata",
+        "--no-deps",
+        "--format-version",
+        "1",
+        "--manifest-path",
+    ])
+    .arg(manifest);
     metadata::parse(&checked(&mut cmd)?)
 }
 fn checked(cmd: &mut Process) -> Result<String, String> {
@@ -148,13 +200,18 @@ fn checked(cmd: &mut Process) -> Result<String, String> {
 fn failure(out: &Output) -> String {
     let err = String::from_utf8_lossy(&out.stderr);
     let tail = err.lines().rev().take(12).collect::<Vec<_>>();
-    format!("{}: {}", out.status, tail.into_iter().rev().collect::<Vec<_>>().join(" | "))
+    format!(
+        "{}: {}",
+        out.status,
+        tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
+    )
 }
 
 fn init(root: &Path, force: bool) -> Result<(), String> {
-    for (name, content) in
-        [("fplint.toml", config::CONFIG_TEMPLATE), ("clippy.toml", config::CLIPPY_TOML_TEMPLATE)]
-    {
+    for (name, content) in [
+        ("fplint.toml", config::CONFIG_TEMPLATE),
+        ("clippy.toml", config::CLIPPY_TOML_TEMPLATE),
+    ] {
         let path = root.join(name);
         if !force && path.is_file() {
             continue;
@@ -178,15 +235,21 @@ fn init(root: &Path, force: bool) -> Result<(), String> {
     Ok(())
 }
 fn doctor(root: &Path, r: &mut Report) -> Result<(), String> {
-    for (tool, args) in
-        [("cargo", vec!["--version"]), ("rustc", vec!["--version"]), ("cargo", vec!["clippy", "--version"])]
-    {
+    for (tool, args) in [
+        ("cargo", vec!["--version"]),
+        ("rustc", vec!["--version"]),
+        ("cargo", vec!["clippy", "--version"]),
+    ] {
         if let Err(e) = checked(Process::new(tool).args(args)) {
             r.tool_problems.push(e);
         }
     }
     let clippy = optional_text(&root.join("clippy.toml"))?;
-    r.tool_problems.extend(config::audit_clippy_toml(clippy.as_deref()).into_iter().map(|i| i.0));
+    r.tool_problems.extend(
+        config::audit_clippy_toml(clippy.as_deref())
+            .into_iter()
+            .map(|i| i.0),
+    );
     Ok(())
 }
 
@@ -195,15 +258,37 @@ fn scan(
     cwd: &Path,
     dirs: &[PathBuf],
     meta: Option<&WorkspaceMeta>,
-    options: &Options,
+    settings: &Settings,
     r: &mut Report,
 ) -> Result<(), String> {
     let roots = cli.scan_roots(cwd, dirs, r);
-    let changed = git_changes(cli, r)?;
+    let config_root = meta.map(|m| m.workspace_root.as_path()).unwrap_or(cwd);
+    let excluded: Vec<_> = settings.exclude.iter().map(|p| config_root.join(p)).collect();
+    let changed = git_changes(cli, &roots, dirs, meta, &excluded, r)?;
     let mut files = BTreeSet::new();
     let mut visited = BTreeSet::new();
-    for path in roots {
-        if let Err(e) = collect_files(&path, dirs, meta, &mut files, &mut visited) {
+    let scan_roots = match meta {
+        Some(m) if !cli.flags.contains(&Flag::ExplicitPaths) && cli.action == Action::Check => m
+            .packages
+            .iter()
+            .filter(|p| dirs.contains(&p.root_dir))
+            .flat_map(|p| p.source_roots.iter().cloned())
+            .collect(),
+        _ => roots,
+    };
+    for path in scan_roots {
+        if let Err(e) = collect_files(
+            &path,
+            dirs,
+            meta,
+            if cli.flags.contains(&Flag::ExplicitPaths) && path.is_file() {
+                &[]
+            } else {
+                &excluded
+            },
+            &mut files,
+            &mut visited,
+        ) {
             r.tool_problems.push(e);
         }
     }
@@ -211,16 +296,36 @@ fn scan(
         if changed.as_ref().is_some_and(|paths| !paths.contains(&path)) {
             continue;
         }
-        let name = path.strip_prefix(cwd).unwrap_or(&path).to_str().ok_or("non-UTF8 source path")?;
+        let name = path
+            .strip_prefix(cwd)
+            .or_else(|_| path.strip_prefix(config_root))
+            .unwrap_or_else(|_| Path::new(path.file_name().unwrap_or_default()))
+            .to_str()
+            .ok_or("non-UTF8 source path")?;
         let src = if cli.scope == Scope::Staged {
-            checked(Process::new("git").arg("show").arg(format!(":./{name}")))
+            checked(Process::new("git").arg("show").arg(format!(
+                ":./{}",
+                path.strip_prefix(cwd).map_err(|e| e.to_string())?.display()
+            )))
         } else {
             fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))
         };
         match src {
             Ok(src) => {
-                r.findings.extend(rules::check(name, &src, options));
-                r.obligations.extend(report::obligations(name, &src));
+                let out = rules::check_detailed(name, &src, &settings.options());
+                r.findings.extend(out.findings);
+                r.obligations
+                    .extend(out.obligations.into_iter().map(|o| report::Obligation {
+                        file: o.file,
+                        line: o.line,
+                        fn_name: o.enclosing_fn_name.unwrap_or_default(),
+                        kind: o.kind,
+                    }));
+                if cli.action == Action::Verify {
+                    r.changed_lines
+                        .entry(name.into())
+                        .or_insert_with(|| (1..=src.lines().count()).collect());
+                }
                 r.coverage.files_scanned += 1;
             }
             Err(e) => r.tool_problems.push(e),
@@ -233,13 +338,14 @@ fn collect_files(
     root: &Path,
     dirs: &[PathBuf],
     meta: Option<&WorkspaceMeta>,
+    excluded: &[PathBuf],
     files: &mut BTreeSet<PathBuf>,
     visited: &mut BTreeSet<PathBuf>,
 ) -> Result<(), String> {
     let mut pending = vec![root.to_owned()];
     while let Some(path) = pending.pop() {
         let path = canonical(&path)?;
-        if meta.is_some_and(|m| !m.in_scope(&path, dirs)) {
+        if excluded.iter().any(|p| path.starts_with(p)) || meta.is_some_and(|m| !m.in_scope(&path, dirs)) {
             continue;
         }
         let ty = fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -250,7 +356,10 @@ fn collect_files(
         } else if ty.is_dir() && visited.insert(path.clone()) {
             if meta.is_some()
                 && !dirs.iter().any(|dir| dir.starts_with(&path))
-                && path.join("Cargo.toml").try_exists().map_err(|e| format!("{}: {e}", path.display()))?
+                && path
+                    .join("Cargo.toml")
+                    .try_exists()
+                    .map_err(|e| format!("{}: {e}", path.display()))?
             {
                 continue;
             }
@@ -270,50 +379,7 @@ fn collect_files(
     Ok(())
 }
 
-fn git_changes(cli: &Config, r: &mut Report) -> Result<Option<BTreeSet<PathBuf>>, String> {
-    let probe = |args: &[&str]| {
-        Process::new("git").args(args).env("LC_ALL", "C").output().map_err(|e| format!("git {args:?}: {e}"))
-    };
-    let in_repo = probe(&["rev-parse", "--is-inside-work-tree"])?;
-    if !in_repo.status.success()
-        && String::from_utf8_lossy(&in_repo.stderr).contains("not a git repository")
-        && cli.scope == Scope::All
-        && cli.base == "HEAD"
-    {
-        return Ok(None);
-    }
-    // All diff options must precede the revision.
-    let base = if cli.base == "HEAD"
-        && cli.scope != Scope::Staged
-        && probe(&["rev-parse", "--verify", "--quiet", "HEAD"])?.status.code() == Some(1)
-    {
-        checked(Process::new("git").args(["hash-object", "-t", "tree", "--stdin"]))?.trim().to_owned()
-    } else {
-        cli.base.clone()
-    };
-    let git = |opts: &[&str]| checked(Process::new("git").args(cli.diff_args(opts, &base)));
-    let patch = git(&["-U0"])?;
-    r.notices.extend(diff::changed_checks(&patch));
-    r.coverage.git_diff_ok = true;
-    if cli.scope == Scope::All {
-        return Ok(None);
-    }
-    let mut names = git(&["--relative", "--name-only", "--diff-filter=ACMRT", "-z"])?;
-    if cli.scope == Scope::Changed {
-        names.push_str(&checked(Process::new("git").args([
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            ".",
-        ]))?);
-    }
-    let paths = names.split_terminator('\0').map(|s| canonical(Path::new(s))).collect::<Result<_, _>>()?;
-    Ok(Some(paths))
-}
-
-fn run_clippy(cli: &Config, r: &mut Report) -> Result<(), String> {
+fn run_clippy(cli: &Config, manifest: Option<&Path>, r: &mut Report) -> Result<(), String> {
     if cli.scope == Scope::Staged {
         checked(Process::new("git").args(["diff-files", "--quiet", "--"]))
             .map_err(|e| format!("Clippy requires the working tree to match the index for --staged: {e}"))?;
@@ -325,5 +391,21 @@ fn run_clippy(cli: &Config, r: &mut Report) -> Result<(), String> {
         .args(lints::clippy_flags())
         .output()
         .map_err(|e| format!("cargo clippy: {e}"))?;
-    lints::record_build(&output.stdout, output.stderr.len(), output.status.success(), &failure(&output), r)
+    lints::record_build(&output.stdout, output.status.success(), &failure(&output), r)?;
+    if !cli.flags.contains(&Flag::Full) && !r.errors.is_empty() {
+        let stdout = std::str::from_utf8(&output.stdout).map_err(|e| e.to_string())?;
+        let messages: Vec<_> = stdout
+            .lines()
+            .filter_map(repair::RustcMessage::parse)
+            .filter(|d| {
+                d.level == lints::Level::Error && d.code.as_deref().is_none_or(|c| c.starts_with('E'))
+            })
+            .collect();
+        if !messages.is_empty() {
+            let (mut packet, _) = repair::compress_errors(&messages, r.token_budget);
+            signatures::enrich(&mut packet, &messages, manifest, r.token_budget.unwrap_or(160));
+            r.repair_packet = Some(packet);
+        }
+    }
+    Ok(())
 }

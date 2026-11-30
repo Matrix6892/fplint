@@ -59,7 +59,9 @@ fn warning_before_build_script_failure() {
         "fn main() { let unused = 1; eprintln!(\"oracle-build-cause\"); std::process::exit(17); }",
     );
     let out = ws.run(&[], 2);
-    assert!(String::from_utf8(out.stdout).unwrap().contains("oracle-build-cause"));
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("oracle-build-cause"));
 }
 #[test]
 fn missing_explicit_path() {
@@ -68,7 +70,11 @@ fn missing_explicit_path() {
 #[test]
 fn package_selection() {
     let ws = Workspace::new();
-    ws.write("Cargo.toml", "[workspace]\nmembers=['api','worker']\nresolver='2'");
+    ws.write("fplint.toml", "profile='strict'");
+    ws.write(
+        "Cargo.toml",
+        "[workspace]\nmembers=['api','worker']\nresolver='2'",
+    );
     ws.package("api", "api", "", "");
     ws.package("worker", "worker", "", "pub struct Bad<'a>(pub &'a str);");
     ws.run(&["--", "-p", "api"], 0);
@@ -78,7 +84,12 @@ fn package_selection() {
 #[test]
 fn normal_dependency_even_when_renamed() {
     let ws = Workspace::new();
-    ws.package(".", "domain", "[dependencies]\nrandom={package='rand',path='stub'}", "");
+    ws.package(
+        ".",
+        "domain",
+        "[dependencies]\nrandom={package='rand',path='stub'}",
+        "",
+    );
     ws.package("stub", "rand", "", "");
     let out = ws.run(&["--no-clippy"], 1);
     assert!(String::from_utf8(out.stdout).unwrap().contains("rand"));
@@ -97,10 +108,21 @@ fn json_report() {
     ws.write("main.rs", "fn main() {}");
     let out = ws.run(&["--no-clippy", "--format", "json", "main.rs"], 0);
     let report = json::parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap();
-    assert_eq!(report.get("coverage").unwrap().get("files_scanned").unwrap().number(), Some(1));
+    assert_eq!(
+        report
+            .get("coverage")
+            .unwrap()
+            .get("files_scanned")
+            .unwrap()
+            .number(),
+        Some(1)
+    );
     let encoded =
         json::object!(verdict=>json::escape_json_str("clean"), empty=>json::array(&[0],usize::to_string));
-    assert_eq!(json::parse(&encoded).unwrap().get("verdict"), report.get("verdict"));
+    assert_eq!(
+        json::parse(&encoded).unwrap().get("verdict"),
+        report.get("verdict")
+    );
 }
 
 #[test]
@@ -118,7 +140,11 @@ fn init_preserves_existing_files_until_forced() {
 #[test]
 fn manifest_selection_and_nonblocking_rules() {
     let ws = Workspace::new();
-    ws.write("Cargo.toml", "[workspace]\nmembers=['api','worker']\nresolver='2'");
+    ws.write("fplint.toml", "profile='strict'");
+    ws.write(
+        "Cargo.toml",
+        "[workspace]\nmembers=['api','worker']\nresolver='2'",
+    );
     ws.package("api", "api", "", "pub struct Borrow<'a>(pub &'a str);");
     ws.package("worker", "worker", "", "");
     ws.run(&["--no-clippy", "--", "--manifest-path", "worker/Cargo.toml"], 0);
@@ -126,9 +152,20 @@ fn manifest_selection_and_nonblocking_rules() {
     ws.write("fplint.toml", "[rules]\nstruct-lifetime='advice'");
     let out = ws.run(&["--no-clippy", "--format", "json", "--", "-papi"], 0);
     let result = json::parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap();
-    assert_eq!(result.get("findings").unwrap().items()[0].get("severity").unwrap().text(), Some("advice"));
     assert_eq!(
-        result.get("coverage").unwrap().get("rendered_bytes").unwrap().number(),
+        result.get("findings").unwrap().items()[0]
+            .get("severity")
+            .unwrap()
+            .text(),
+        Some("advice")
+    );
+    assert_eq!(
+        result
+            .get("coverage")
+            .unwrap()
+            .get("rendered_bytes")
+            .unwrap()
+            .number(),
         Some(out.stdout.len())
     );
 }
@@ -146,7 +183,10 @@ fn symlink_cycles_and_unreadable_directories() {
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
     // Root may bypass permissions in CI.
     let denied = fs::read_dir(&dir).is_err();
-    let out = Command::new(env!("CARGO_BIN_EXE_fplint")).arg("--no-clippy").current_dir(&ws.0).output();
+    let out = Command::new(env!("CARGO_BIN_EXE_fplint"))
+        .arg("--no-clippy")
+        .current_dir(&ws.0)
+        .output();
     fs::set_permissions(&dir, saved).unwrap();
     if denied {
         assert_eq!(out.unwrap().status.code(), Some(2));
@@ -156,8 +196,14 @@ fn symlink_cycles_and_unreadable_directories() {
 #[test]
 fn changed_includes_new_files_and_staged_uses_index() {
     let ws = Workspace::new();
+    ws.write("fplint.toml", "profile='strict'");
     let git = |args: &[&str]| {
-        assert!(Command::new("git").args(args).current_dir(&ws.0).status().unwrap().success())
+        assert!(Command::new("git")
+            .args(args)
+            .current_dir(&ws.0)
+            .status()
+            .unwrap()
+            .success())
     };
     git(&["init", "-q"]);
     ws.write("lib.rs", "struct Borrow<'a>(&'a str);");
@@ -171,8 +217,15 @@ fn changed_includes_new_files_and_staged_uses_index() {
 #[test]
 fn telemetry_and_budget_preserve_the_verdict() {
     let ws = Workspace::new();
-    ws.write("lib.rs", "struct First<'a>(&'a str);\nstruct Second<'b>(&'b str);");
-    let out = ws.run(&["--no-clippy", "--budget", "1", "--telemetry", "report.jsonl"], 1);
+    ws.write("fplint.toml", "profile='strict'");
+    ws.write(
+        "lib.rs",
+        "struct First<'a>(&'a str);\nstruct Second<'b>(&'b str);",
+    );
+    let out = ws.run(
+        &["--no-clippy", "--budget", "1", "--telemetry", "report.jsonl"],
+        1,
+    );
     assert!(String::from_utf8(out.stdout).unwrap().contains("+1 diagnostics"));
     let log = fs::read_to_string(ws.0.join("report.jsonl")).unwrap();
     let r = json::parse(&log).unwrap();
@@ -194,4 +247,245 @@ fn dev_and_build_dependencies_are_outside_the_pure_boundary() {
     ws.package("rand", "rand", "", "");
     ws.package("tokio", "tokio", "", "");
     ws.run(&["--no-clippy"], 0);
+}
+
+impl Workspace {
+    fn git(&self, args: &[&str]) {
+        let out = Command::new("git")
+            .args([
+                "-c",
+                "user.name=Oracle",
+                "-c",
+                "user.email=oracle@localhost",
+                "-c",
+                "commit.gpgSign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .current_dir(&self.0)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    fn commit(&self) {
+        self.git(&["init", "-q"]);
+        self.git(&["add", "."]);
+        self.git(&["commit", "-qm", "base"]);
+    }
+}
+
+#[test]
+fn verification_compares_snapshots_and_distinguishes_survivors() {
+    let ws = Workspace::new();
+    let base = "pub fn gate(x:i32)->bool { x > 0 }\n";
+    ws.package(".", "gates", "", base);
+    ws.commit();
+    let candidate = base.replace(" > ", " >= ");
+    ws.write("src/lib.rs", &candidate);
+    let out = ws.run(
+        &[
+            "verify",
+            "--mutate",
+            "--base",
+            "HEAD",
+            "--telemetry",
+            "events.jsonl",
+        ],
+        1,
+    );
+    assert!(String::from_utf8(out.stdout).unwrap().contains("SURVIVED"));
+    ws.write(
+        "tests/boundary.rs",
+        "#[test] fn boundary(){assert!(gates::gate(0));}",
+    );
+
+    let out = ws.run(&["verify", "--base", "HEAD", "--telemetry", "events.jsonl"], 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("ConfirmedRegression") && text.contains("1 killed"),
+        "{text}"
+    );
+    assert_eq!(fs::read_to_string(ws.0.join("src/lib.rs")).unwrap(), candidate);
+    let log = fs::read_to_string(ws.0.join("events.jsonl")).unwrap();
+    assert_eq!(
+        json::parse(log.lines().last().unwrap())
+            .unwrap()
+            .get("seq")
+            .unwrap()
+            .number(),
+        Some(2)
+    );
+}
+
+#[test]
+fn telemetry_reuses_report_identity_and_stats_reads_both_runs() {
+    let ws = Workspace::new();
+    ws.write("domain/lib.rs", "fn testable(){println!(\"hello\");}");
+    let out = ws.run(
+        &[
+            "--no-clippy",
+            "--telemetry",
+            "events.jsonl",
+            "--format",
+            "json",
+            "domain/lib.rs",
+        ],
+        1,
+    );
+    let r = json::parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap();
+    let log = fs::read_to_string(ws.0.join("events.jsonl")).unwrap();
+    let event = json::parse(&log).unwrap();
+    assert_eq!(
+        event.get("output_bytes").unwrap().number(),
+        Some(out.stdout.len())
+    );
+    assert_eq!(
+        event.get("findings").unwrap().items()[0].get("stable_id"),
+        r.get("findings").unwrap().items()[0].get("stable_id")
+    );
+    ws.write("domain/lib.rs", "fn testable(){}");
+    ws.run(
+        &["--no-clippy", "--telemetry", "events.jsonl", "domain/lib.rs"],
+        0,
+    );
+    let out = ws.run(&["stats", "events.jsonl"], 0);
+    assert!(String::from_utf8(out.stdout).unwrap().contains("pure-io"));
+}
+
+#[test]
+fn structural_audit_compares_index_and_worktree_separately() {
+    let ws = Workspace::new();
+    let base = include_str!("../eval/corpus/anticheat/expected_value/old.rs");
+    ws.write("suite.rs", base);
+    ws.commit();
+    ws.write(
+        "suite.rs",
+        include_str!("../eval/corpus/anticheat/expected_value/new.rs"),
+    );
+    ws.git(&["add", "suite.rs"]);
+    ws.write("suite.rs", base);
+    let out = ws.run(&["--staged", "--no-clippy", "suite.rs"], 0);
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("ChangedAssertion"));
+    let out = ws.run(&["--no-clippy", "suite.rs"], 0);
+    assert!(!String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("ChangedAssertion"));
+}
+
+#[test]
+fn real_compiler_packets_preserve_locations_and_expand() {
+    let ws = Workspace::new();
+    ws.package(
+        ".",
+        "packets",
+        "",
+        include_str!("../eval/corpus/cascades/borrow/src/lib.rs"),
+    );
+    let out = ws.run(&[], 1);
+    let text = String::from_utf8(out.stdout).unwrap();
+    for needle in ["E0502 src/lib.rs:5:", "origin src/lib.rs:4:", "use src/lib.rs:6:"] {
+        assert!(text.contains(needle), "{text}");
+    }
+    ws.write(
+        "src/lib.rs",
+        include_str!("../eval/corpus/cascades/fallible_batch/src/lib.rs"),
+    );
+    let out = ws.run(&[], 1);
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("+15 cascade errors hidden"));
+    let full = ws.run(&["--full"], 1);
+    assert_eq!(
+        String::from_utf8(full.stdout)
+            .unwrap()
+            .matches("error[E0599]")
+            .count(),
+        16
+    );
+}
+#[test]
+fn exclude_allows_explicit_files_and_advice_respects_profile() {
+    let ws = Workspace::new();
+    ws.write("fplint.toml", "exclude = ['fixtures']");
+    ws.write("fixtures/bad.rs", "fn f(){\"");
+    ws.write("src/view.rs", "struct View<'a>(&'a str);");
+    ws.run(&["--no-clippy"], 0);
+    ws.run(&["--no-clippy", "fixtures/bad.rs"], 1);
+    ws.run(&["--no-clippy", "--profile", "strict", "src/view.rs"], 1);
+}
+
+#[test]
+fn resolved_dependency_repairs_and_rendered_bytes_match_cargo() {
+    let ws = Workspace::new();
+    ws.package(
+        ".",
+        "caller",
+        "[dependencies]\nprovider={path='provider'}",
+        "pub fn call(){provider::decod(1);}",
+    );
+    ws.package("provider", "provider", "", "pub fn decode(x:u8)->u8{x}");
+    let out = ws.run(&["--format", "json"], 1);
+    let r = json::parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap();
+    assert!(r
+        .get("repair_packet")
+        .unwrap()
+        .text()
+        .unwrap()
+        .contains("pub fn decode(x:u8)->u8"));
+    let raw = Command::new("cargo")
+        .args(["clippy", "--message-format=json"])
+        .current_dir(&ws.0)
+        .output()
+        .unwrap();
+    let bytes: usize = String::from_utf8(raw.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|l| {
+            let e = json::parse(l).unwrap();
+            Some(e.get("message")?.get("rendered")?.text()?.len())
+        })
+        .sum();
+    assert_eq!(
+        r.get("coverage")
+            .unwrap()
+            .get("raw_clippy_bytes")
+            .unwrap()
+            .number(),
+        Some(bytes)
+    );
+    assert_eq!(
+        r.get("coverage").unwrap().get("rendered_bytes").unwrap().number(),
+        Some(out.stdout.len())
+    );
+}
+#[test]
+fn staged_verify_mutates_index_snapshot() {
+    let ws = Workspace::new();
+    ws.package(".", "threshold", "", "pub fn gate(x:i32)->bool{x>0}");
+    ws.commit();
+    ws.write("src/lib.rs", "pub fn gate(x:i32)->bool{x>=0}");
+    ws.write("tests/b.rs", "#[test] fn b(){assert!(threshold::gate(0));}");
+    ws.git(&["add", "src", "tests"]);
+    ws.write("src/lib.rs", "broken worktree");
+    let out = ws.run(&["verify", "--staged"], 0);
+    assert!(String::from_utf8(out.stdout).unwrap().contains("1 killed"));
+    assert_eq!(
+        fs::read_to_string(ws.0.join("src/lib.rs")).unwrap(),
+        "broken worktree"
+    );
+}
+
+#[test]
+fn implicit_package_check_uses_resolved_target_directories() {
+    let ws = Workspace::new();
+    ws.package(".", "targets", "[lib]\npath='engine/lib.rs'", "");
+    ws.write("engine/lib.rs", "");
+    ws.write("notes/domain/example.rs", "fn incomplete(){\"");
+    ws.run(&["--no-clippy"], 0);
+    ws.run(&["--no-clippy", "notes/domain/example.rs"], 1);
+    ws.write("engine/domain/clock.rs", "fn now(){std::time::Instant::now();}");
+    ws.run(&["--no-clippy"], 1);
 }
