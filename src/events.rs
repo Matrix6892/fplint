@@ -104,6 +104,7 @@ fn event(
         complete: status != Verdict::ToolFailure,
         verdict: match status {
             Verdict::Clean => "clean",
+            Verdict::Partial => "partial",
             Verdict::Violations => "violations",
             Verdict::ToolFailure => "tool_failure",
         }

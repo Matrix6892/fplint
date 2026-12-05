@@ -89,7 +89,7 @@ fn run(cli: &Config) -> ExitCode {
         return ExitCode::from(2);
     }
     match report::verdict(&r) {
-        Verdict::Clean => ExitCode::SUCCESS,
+        Verdict::Clean | Verdict::Partial => ExitCode::SUCCESS,
         Verdict::Violations => ExitCode::from(1),
         Verdict::ToolFailure => ExitCode::from(2),
     }
@@ -177,6 +177,9 @@ fn execute(
             verification::run(cli, root, &cwd, r)?;
         } else if cli.run_clippy {
             run_clippy(cli, &s, manifest.as_deref(), r)?;
+        } else if cli.action == Action::Check {
+            r.coverage.skipped.push("clippy".into());
+            r.coverage.skipped.push("typecheck".into());
         }
     }
     r.suppressed_rules = s
@@ -522,6 +525,7 @@ fn scan(
         }
     }
     let mut sources = Vec::new();
+    let mut source_paths = Vec::new();
     for path in files {
         if changed.as_ref().is_some_and(|paths| !paths.contains(&path)) {
             continue;
@@ -542,28 +546,172 @@ fn scan(
             fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))
         };
         match src {
-            Ok(src) => sources.push((name, src)),
+            Ok(src) => {
+                source_paths.push(path);
+                sources.push((name, src));
+            }
             Err(e) => r.tool_problems.push(e),
         }
     }
-    check_sources(sources, cli, settings, r, snapshots)
+    let context_sources = load_cross_file_context(
+        cli,
+        &sources,
+        &source_paths,
+        cwd,
+        config_root,
+        dirs,
+        meta,
+        &excluded,
+        settings,
+    )?;
+    check_sources(sources, &context_sources, (cwd, meta), cli, settings, r, snapshots)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sibling graph context needs CLI scope, roots, metadata, exclusions, and purity settings"
+)]
+fn load_cross_file_context(
+    cli: &Config,
+    sources: &[(String, String)],
+    source_paths: &[PathBuf],
+    cwd: &Path,
+    config_root: &Path,
+    dirs: &[PathBuf],
+    meta: Option<&WorkspaceMeta>,
+    excluded: &[PathBuf],
+    settings: &Settings,
+) -> Result<Vec<(String, String)>, String> {
+    let is_subset = cli.flags.contains(&Flag::ExplicitPaths) || cli.scope != Scope::All;
+    if !is_subset {
+        return Ok(Vec::new());
+    }
+    let mut roots = BTreeSet::new();
+    for ((name, _), path) in sources.iter().zip(source_paths) {
+        if rules::is_pure_path(name, &settings.pure.pure_dirs) {
+            let root = path.ancestors().skip(1)
+                .find(|p| p.join("Cargo.toml").is_file() || p.join("fplint.toml").is_file())
+                .unwrap_or(config_root);
+            if !settings.exclude.iter().any(|ex| path.starts_with(root.join(ex))) {
+                roots.insert(root);
+            }
+        }
+    }
+    let known: BTreeSet<&str> = sources.iter().map(|(n, _)| n.as_str()).collect();
+    let mut sibling_files = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    let mut extra = std::collections::BTreeMap::new();
+    for root in roots {
+        let mut all_excluded = excluded.to_vec();
+        all_excluded.extend(settings.exclude.iter().map(|ex| root.join(ex)));
+        if cli.scope == Scope::Staged {
+            extra.extend(load_staged_siblings(root, cwd, config_root, dirs, meta, &all_excluded, &known)?);
+        } else {
+            collect_files(root, dirs, meta, &all_excluded, &mut sibling_files, &mut visited, false)?;
+        }
+    }
+    for path in sibling_files {
+        let name = rel_slash(
+            path.strip_prefix(cwd)
+                .or_else(|_| path.strip_prefix(config_root))
+                .unwrap_or(&path),
+        )?;
+        if known.contains(name.as_str()) {
+            continue;
+        }
+        let src = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+        extra.insert(name, src);
+    }
+    Ok(extra.into_iter().collect())
+}
+
+fn load_staged_siblings(
+    project_root: &Path,
+    cwd: &Path,
+    config_root: &Path,
+    dirs: &[PathBuf],
+    meta: Option<&WorkspaceMeta>,
+    excluded: &[PathBuf],
+    known: &BTreeSet<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    let Some(repo_root) = project_root.ancestors().find(|p| p.join(".git").exists()) else {
+        return Ok(Vec::new());
+    };
+    let rel_root = project_root.strip_prefix(repo_root).unwrap_or(Path::new(""));
+    let mut cmd = Process::new("git");
+    cmd.env("GIT_OPTIONAL_LOCKS", "0")
+        .current_dir(repo_root)
+        .args(["ls-files", "--cached", "-z", "--"]);
+    if rel_root.as_os_str().is_empty() {
+        cmd.arg(".");
+    } else {
+        cmd.arg(rel_root);
+    }
+    let listed = checked(&mut cmd)?;
+    let mut extra = Vec::new();
+    for rel_repo in listed.split_terminator('\0') {
+        if !rel_repo.ends_with(".rs") {
+            continue;
+        }
+        let abs_path = repo_root.join(rel_repo);
+        let rel_to_project = abs_path.strip_prefix(project_root).unwrap_or(&abs_path);
+        if is_skipped_graph_path(rel_to_project)
+            || excluded.iter().any(|p| abs_path.starts_with(p))
+            || meta.is_some_and(|m| !m.in_scope(&abs_path, dirs))
+        {
+            continue;
+        }
+        let name = rel_slash(
+            abs_path
+                .strip_prefix(cwd)
+                .or_else(|_| abs_path.strip_prefix(project_root))
+                .or_else(|_| abs_path.strip_prefix(config_root))
+                .unwrap_or_else(|_| Path::new(abs_path.file_name().unwrap_or_default())),
+        )?;
+        if known.contains(name.as_str()) {
+            continue;
+        }
+        let src = checked(
+            Process::new("git")
+                .env("GIT_OPTIONAL_LOCKS", "0")
+                .current_dir(repo_root)
+                .args(["show", &format!(":{rel_repo}")]),
+        )?;
+        extra.push((name, src));
+    }
+    Ok(extra)
+}
+
+fn is_skipped_graph_path(rel: &Path) -> bool {
+    rel.components().any(|c| {
+        c.as_os_str().to_str().is_some_and(|s| {
+            s.starts_with('.')
+                || s == "target"
+                || matches!(s, "tests" | "tests.rs" | "benches" | "examples")
+        })
+    })
 }
 
 fn check_sources(
     mut sources: Vec<(String, String)>,
+    context_sources: &[(String, String)],
+    workspace: (&Path, Option<&WorkspaceMeta>),
     cli: &Config,
     settings: &Settings,
     r: &mut Report,
     snapshots: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
-    let test_children = rules::cfg_test_child_files(&sources);
+    let mut all_sources = sources.clone();
+    all_sources.extend(context_sources.iter().cloned());
+    let test_children = rules::cfg_test_child_files(&all_sources);
     if !test_children.is_empty() {
         sources.retain(|(name, _)| !test_children.contains(name));
+        all_sources.retain(|(name, _)| !test_children.contains(name));
     }
     let options = settings.options();
-    let cross_try_from: Vec<String> = if sources.len() > 1 {
+    let cross_try_from: Vec<String> = if all_sources.len() > 1 {
         let mut all = BTreeSet::new();
-        for (_, src) in &sources {
+        for (_, src) in &all_sources {
             let (tokens, _) =
                 rules::production_code(domain::lexer::lex_full(src).tokens, Vec::new());
             all.extend(rules::validation::validated_targets(&tokens));
@@ -572,18 +720,15 @@ fn check_sources(
     } else {
         Vec::new()
     };
-    let has_pure = sources
+    let has_pure = all_sources
         .iter()
         .any(|(name, _)| rules::is_pure_path(name, &settings.pure.pure_dirs));
-    let has_shell = sources
+    let has_shell = all_sources
         .iter()
         .any(|(name, _)| !rules::is_pure_path(name, &settings.pure.pure_dirs));
     let leak_hits = if has_pure && has_shell {
-        let graph = domain::graph::ProjectGraph::build(
-            &sources,
-            &settings.pure,
-            &domain::seal::SealManifest::default(),
-        );
+        let graph = context_cmd::graph_with_metadata(workspace.0, &all_sources, settings,
+            &domain::seal::SealManifest::default(), workspace.1);
         graph.leak_hits_by_file()
     } else {
         std::collections::BTreeMap::new()

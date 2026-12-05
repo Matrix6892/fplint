@@ -1,6 +1,28 @@
 # Measuring the cost of a correct Rust change
 
+## Call graph coverage in the 0.8 PR 1 candidate
+
+Run the candidate's `fplint graph src --format json` from each project root.
+The denominator is the number of functions indexed under `src`. A function
+counts once per column, even if it contains several unresolved calls. Percentages
+match the CLI, which truncates to one decimal place.
+
+| Source tree | Functions | Any unresolved call (JSON) | High-signal unresolved call (compact) |
+| --- | ---: | ---: | ---: |
+| fplint, PR 1 based on `deca1db` | 530 | 474 (89.4%) | 127 (23.9%) |
+| rust-csv, `05612e87e6e92910d40d7214b70952b8434fef9b` | 404 | 216 (53.4%) | 97 (24.0%) |
+
+On that rust-csv revision, `fplint context src/writer.rs:1084` identifies
+`self.wtr.as_mut().unwrap().flush()?` as unresolved and counts two folded
+calls. `fplint graph src/writer.rs:1084 --format json` lists their expressions
+and source locations in `unresolved_calls`.
+
 ## Reproduce the CLI experiment
+
+Run `python eval/bench_primitives.py` to time the release map and the 8- and
+24-mutant fixtures. Add `--enforce` on a pinned benchmark worker to check the
+latency targets. The ordinary test suite checks compression, mutant outcomes,
+batching and workspace integrity on every host.
 
 Build release binaries for both revisions. Run from the project root on one host. Python 3.9+, Cargo, Clippy, a linker and Git are required. The script uses the Python standard library and runs Cargo offline.
 

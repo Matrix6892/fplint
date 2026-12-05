@@ -229,7 +229,11 @@ impl Outline {
         let mut rows = vec![format!(
             "{}{}",
             self.file,
-            if self.pure { " [PURE]" } else { "" }
+            if self.pure {
+                " [PURE-DIR heuristic]"
+            } else {
+                ""
+            }
         )];
         for e in &self.items {
             let sig = e.signature.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -315,14 +319,19 @@ pub fn packet_with_graph(
             ""
         }
     )];
-    fields.push(if outline.pure {
-        format!(
-            "PURE: no std::{{fs,net,env,process}}, clocks, print, io crates {}",
-            pure.forbidden_io_crates.join(",")
-        )
+    if let Some(info) = graph_info {
+        fields.push(info.policy_line.clone());
+        fields.extend(info.effect_lines.iter().cloned());
     } else {
-        "SHELL: I/O allowed".into()
-    });
+        fields.push(if outline.pure {
+            format!(
+                "policy: path-heuristic (pure_dirs; forbidden_io_crates={})",
+                pure.forbidden_io_crates.join(",")
+            )
+        } else {
+            "policy: unconstrained".into()
+        });
+    }
     let target = sources
         .iter()
         .find(|(file, _)| file == &outline.file)
@@ -347,13 +356,12 @@ pub fn packet_with_graph(
                 .clone()
                 .any(|i| s.text(i) == e.name && call_follows(&s, i + 1))
             {
-                fields.push(format!("test {file}:{} {}", f.line, f.name));
+                fields.push(format!("test {file}:{} {} [name-match]", f.line, f.name));
             }
         }
     }
     fields.extend(outline.obligations.iter().cloned());
     if let Some(info) = graph_info {
-        fields.push(info.effect_line.clone());
         if let Some(callers) = &info.callers_line {
             fields.push(callers.clone());
         }

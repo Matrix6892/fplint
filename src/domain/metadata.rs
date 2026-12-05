@@ -13,6 +13,8 @@ pub struct Package {
     pub root_dir: PathBuf,
     pub dependencies: Vec<String>,
     pub source_roots: Vec<PathBuf>,
+    pub lib_name: Option<String>,
+    pub path_dependencies: Vec<(PathBuf, Option<String>)>,
 }
 pub struct WorkspaceMeta {
     pub workspace_root: PathBuf,
@@ -58,16 +60,26 @@ pub fn parse(src: &str) -> Result<WorkspaceMeta, String> {
         let manifest_path = PathBuf::from(text(pkg, "manifest_path")?);
         let root_dir = manifest_path.parent().ok_or("manifest has no parent")?.to_owned();
         let mut dependencies = Vec::new();
+        let mut path_dependencies = Vec::new();
         for dep in items(pkg, "dependencies")? {
             match dep.get("kind") {
-                Some(Json::Null) => dependencies.push(text(dep, "name")?.into()),
+                Some(Json::Null) => {
+                    dependencies.push(text(dep, "name")?.into());
+                    if let Some(path) = dep.get("path").and_then(Json::text) {
+                        path_dependencies.push((PathBuf::from(path), dep.get("rename").and_then(Json::text).map(str::to_owned)));
+                    }
+                }
                 Some(Json::Str(kind)) if kind == "dev" || kind == "build" => {}
                 _ => return Err("metadata: invalid dependency kind".into()),
             }
         }
         let mut source_roots = Vec::new();
+        let mut lib_name = None;
         for target in items(pkg, "targets")? {
             let kinds = items(target, "kind")?;
+            if kinds.iter().any(|k| matches!(k.text(), Some("lib" | "rlib" | "proc-macro"))) {
+                lib_name = target.get("name").and_then(Json::text).map(str::to_owned);
+            }
             if kinds
                 .iter()
                 .any(|k| matches!(k.text(), Some("test" | "example" | "bench")))
@@ -89,6 +101,8 @@ pub fn parse(src: &str) -> Result<WorkspaceMeta, String> {
             root_dir,
             dependencies,
             source_roots,
+            lib_name,
+            path_dependencies,
         });
     }
     if packages.len() != members.len() {
@@ -177,6 +191,8 @@ pub fn single_package(
         target_directory,
         packages: vec![Package {
             id: name.clone(),
+            lib_name: root.join("src/lib.rs").is_file().then(|| name.replace('-', "_")),
+            path_dependencies: Vec::new(),
             name,
             manifest_path: manifest.into(),
             root_dir: root.into(),

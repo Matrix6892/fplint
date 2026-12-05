@@ -58,6 +58,72 @@ fn load_sources(
     Ok(sources)
 }
 
+pub(super) fn graph_with_metadata(
+    root: &Path,
+    sources: &[(String, String)],
+    settings: &crate::Settings,
+    manifest: &SealManifest,
+    meta: Option<&crate::WorkspaceMeta>,
+) -> ProjectGraph {
+    let mut imports = graph::CrateImports::new();
+    if let Some(meta) = meta {
+        for (file, _) in sources {
+            let path = root.join(file);
+            let Some(owner) = meta
+                .packages
+                .iter()
+                .filter(|p| path.starts_with(&p.root_dir))
+                .max_by_key(|p| p.root_dir.components().count())
+            else {
+                continue;
+            };
+            for target in &meta.packages {
+                let Some(lib) = &target.lib_name else {
+                    continue;
+                };
+                let Ok(prefix) = target.root_dir.strip_prefix(root) else {
+                    continue;
+                };
+                let alias = if owner.id == target.id {
+                    lib
+                } else if let Some((_, alias)) = owner
+                    .path_dependencies
+                    .iter()
+                    .find(|(dir, _)| dir == &target.root_dir)
+                {
+                    alias.as_ref().unwrap_or(lib)
+                } else {
+                    continue;
+                };
+                if let Some(prefix) = prefix.to_str() {
+                    imports.insert(
+                        (file.clone(), alias.replace('-', "_")),
+                        prefix.replace('\\', "/"),
+                    );
+                }
+            }
+        }
+    }
+    ProjectGraph::with_imports(sources, &settings.pure, manifest, &imports)
+}
+
+fn build_graph(
+    root: &Path,
+    sources: &[(String, String)],
+    settings: &crate::Settings,
+    manifest: &SealManifest,
+) -> ProjectGraph {
+    if sources.iter().all(|(file, _)| file.starts_with("src/")) {
+        return ProjectGraph::build(sources, &settings.pure, manifest);
+    }
+    let cargo = root.join("Cargo.toml");
+    let meta = cargo
+        .is_file()
+        .then(|| crate::workspace(&cargo).ok())
+        .flatten();
+    graph_with_metadata(root, sources, settings, manifest, meta.as_ref())
+}
+
 fn command(cli: &Config) -> Result<String, String> {
     let cwd = canonical(&std::env::current_dir().map_err(|e| e.to_string())?)?;
     match &cli.action {
@@ -117,7 +183,7 @@ fn run_context(cli: &Config, cwd: &Path, loc: &str) -> Result<String, String> {
         .find(|(n, _)| *n == target_name)
         .ok_or("source outside selection")?;
     let outline = Outline::read(file_name, src, &settings.pure, &manifest);
-    let graph = ProjectGraph::build(&sources, &settings.pure, &manifest);
+    let graph = build_graph(root, &sources, &settings, &manifest);
     let graph_info = graph::render::context_info(&graph, file_name, line);
     context::packet_with_graph(
         &outline,
@@ -142,7 +208,7 @@ fn run_graph(cli: &Config, cwd: &Path, target: Option<&str>) -> Result<String, S
                 let root = locate_root(anchor, cwd);
                 let (settings, manifest, excluded) = load_project_state(root, cli)?;
                 let sources = load_sources(root, vec![root.to_owned()], &excluded)?;
-                let graph = ProjectGraph::build(&sources, &settings.pure, &manifest);
+                let graph = build_graph(root, &sources, &settings, &manifest);
                 let rel = crate::rel_slash(path.strip_prefix(root).unwrap_or(&path))?;
                 return graph::render::render_target(
                     &graph,
@@ -164,7 +230,7 @@ fn run_graph(cli: &Config, cwd: &Path, target: Option<&str>) -> Result<String, S
             let root = locate_root(anchor, cwd).to_owned();
             let (settings, manifest, excluded) = load_project_state(&root, cli)?;
             let sources = load_sources(&root, vec![scan_path], &excluded)?;
-            let graph = ProjectGraph::build(&sources, &settings.pure, &manifest);
+            let graph = build_graph(&root, &sources, &settings, &manifest);
             return Ok(graph::render::render_overview(
                 &graph,
                 &cli.format,
@@ -175,7 +241,7 @@ fn run_graph(cli: &Config, cwd: &Path, target: Option<&str>) -> Result<String, S
         let root = locate_root(cwd, cwd);
         let (settings, manifest, excluded) = load_project_state(root, cli)?;
         let sources = load_sources(root, vec![root.to_owned()], &excluded)?;
-        let graph = ProjectGraph::build(&sources, &settings.pure, &manifest);
+        let graph = build_graph(root, &sources, &settings, &manifest);
         return graph::render::render_target(&graph, raw, &cli.format, budget, full);
     }
     let root = locate_root(cwd, cwd);
@@ -189,7 +255,7 @@ fn run_graph(cli: &Config, cwd: &Path, target: Option<&str>) -> Result<String, S
         vec![root.to_owned()]
     };
     let sources = load_sources(root, paths, &excluded)?;
-    let graph = ProjectGraph::build(&sources, &settings.pure, &manifest);
+    let graph = build_graph(root, &sources, &settings, &manifest);
     Ok(graph::render::render_overview(
         &graph,
         &cli.format,

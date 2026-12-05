@@ -2,8 +2,8 @@
 
 use super::{
     calls::{attach_tests_and_types, collect_called_names, resolve_calls},
-    scopes::{file_module_path, inline_scope, is_ident, scan_file_scopes, ImportEntry},
-    EffectStatus, FnNode, ProjectGraph, TypeDef,
+    scopes::{file_module_path, inline_scope, is_ident, scan_file_scopes, Binding, ImportEntry},
+    EffectObservations, FnNode, PolicyStatus, ProjectGraph, TypeDef,
 };
 use crate::domain::{
     config::PureConfig,
@@ -16,10 +16,15 @@ use std::{collections::BTreeSet, ops::Range};
 
 pub(super) struct FileData {
     pub file: String,
+    pub module_path: Vec<String>,
+    pub src: String,
     pub syntax: Syntax,
     pub imports: Vec<ImportEntry>,
+    pub use_aliases: Vec<effects::UseAlias>,
+    pub forbidden_io_crates: Vec<String>,
     pub local_defs: BTreeSet<(Vec<String>, String)>,
-    pub bindings: Vec<(String, Range<usize>)>,
+    pub bindings: Vec<Binding>,
+    pub struct_fields: Vec<(String, String, String)>,
     pub fn_bodies: Vec<(usize, Range<usize>)>,
 }
 
@@ -27,6 +32,7 @@ pub(super) fn index_project(
     sources: &[(String, String)],
     pure: &PureConfig,
     manifest: &SealManifest,
+    imports: &super::CrateImports,
 ) -> ProjectGraph {
     let mut nodes = Vec::new();
     let mut types = Vec::new();
@@ -46,7 +52,7 @@ pub(super) fn index_project(
         file_data.push(data);
     }
 
-    resolve_calls(&file_data, &mut nodes);
+    resolve_calls(&file_data, &mut nodes, imports);
     attach_tests_and_types(&file_data, &mut nodes, &types, &tests_index);
 
     ProjectGraph { nodes, types }
@@ -70,7 +76,7 @@ fn index_file(
 
     let sealed_lines = sealed_fn_lines(file, src, manifest);
     let impl_blocks = find_impl_blocks(&syntax);
-    let scopes = scan_file_scopes(&syntax, &module_path);
+    let scopes = scan_file_scopes(&syntax, &module_path, &impl_blocks);
     collect_types(file, &module_path, &syntax, types);
 
     let mut fn_bodies = Vec::new();
@@ -84,13 +90,13 @@ fn index_file(
             continue;
         }
         let fn_scope = inline_scope(&syntax, &module_path, f.start);
-        let impl_target = impl_blocks
-            .iter()
-            .rev()
-            .find(|(_, r)| r.contains(&f.start))
-            .map(|(ty, _)| ty.clone());
+        let owner = ImplBlock::enclosing(&impl_blocks, f.start);
+        let impl_target = owner.map(|block| block.target.clone());
         let qualified_name = format_qualified(&fn_scope, impl_target.as_deref(), &f.name);
         let signature = extract_signature(src, &syntax, f.start, f.body.start);
+        let return_type = super::scopes::declared_return_type(
+            &syntax, f.start, f.body.start, owner,
+        );
         let is_pub = signature.starts_with("pub");
         let end_line = syntax
             .tokens
@@ -106,6 +112,11 @@ fn index_file(
             &pure.forbidden_io_crates,
         );
         let id = nodes.len();
+        let policy_status = if pure_path {
+            PolicyStatus::PathHeuristic
+        } else {
+            PolicyStatus::Unconstrained
+        };
         nodes.push(FnNode {
             id,
             file: file.to_owned(),
@@ -114,28 +125,38 @@ fn index_file(
             name: f.name.clone(),
             qualified_name,
             signature,
+            return_type,
             line: f.line,
             end_line,
             is_pub,
             is_pure_path: pure_path,
+            policy_status,
             is_sealed: is_pub && sealed_lines.contains(&(f.name.clone(), f.line)),
             open_obligations,
-            direct_effects,
             callees: Vec::new(),
             callers: Vec::new(),
             covering_tests: Vec::new(),
             referenced_types: Vec::new(),
-            effect_status: EffectStatus::Pure,
+            effects: EffectObservations {
+                direct: direct_effects,
+                transitive: Vec::new(),
+                unresolved: Vec::new(),
+            },
         });
         fn_bodies.push((id, f.body.clone()));
     }
 
     FileData {
         file: file.to_owned(),
+        module_path,
+        src: src.to_owned(),
         syntax,
         imports: scopes.imports,
+        use_aliases,
+        forbidden_io_crates: pure.forbidden_io_crates.clone(),
         local_defs: scopes.defs,
         bindings: scopes.bindings,
+        struct_fields: scopes.struct_fields,
         fn_bodies,
     }
 }
@@ -152,20 +173,38 @@ fn sealed_fn_lines(file: &str, src: &str, manifest: &SealManifest) -> BTreeSet<(
     set
 }
 
-fn find_impl_blocks(s: &Syntax) -> Vec<(String, Range<usize>)> {
+pub(super) struct ImplBlock {
+    pub target: String,
+    pub generics: BTreeSet<String>,
+    body: Range<usize>,
+}
+
+impl ImplBlock {
+    pub(super) fn enclosing(blocks: &[Self], at: usize) -> Option<&Self> {
+        blocks.iter().rev().find(|block| block.body.contains(&at))
+    }
+}
+
+fn find_impl_blocks(s: &Syntax) -> Vec<ImplBlock> {
     let mut blocks = Vec::new();
     for i in 0..s.tokens.len() {
         if s.text(i) == "impl" && !s.excluded.get(i).copied().unwrap_or(false) {
-            if let Some((ty, body)) = parse_impl_header(s, i) {
-                blocks.push((ty, body));
+            if let Some(block) = parse_impl_header(s, i) {
+                blocks.push(block);
             }
         }
     }
     blocks
 }
 
-fn parse_impl_header(s: &Syntax, start: usize) -> Option<(String, Range<usize>)> {
+fn parse_impl_header(s: &Syntax, start: usize) -> Option<ImplBlock> {
     let mut i = start + 1;
+    let mut generics = BTreeSet::new();
+    if s.text(i) == "<" {
+        let close = super::scopes::find_angle_close(s, i, s.tokens.len())?;
+        super::scopes::collect_generic_names(s, i + 1..close, &mut generics);
+        i = close + 1;
+    }
     let mut angles = 0usize;
     let mut after_for = false;
     let mut candidate: Option<String> = None;
@@ -175,7 +214,7 @@ fn parse_impl_header(s: &Syntax, start: usize) -> Option<(String, Range<usize>)>
             "{" if angles == 0 => {
                 let end = s.mate(i)?;
                 let target = if after_for { candidate } else { before_for }?;
-                return Some((target, i..end));
+                return Some(ImplBlock { target, generics, body: i..end });
             }
             ";" if angles == 0 => return None,
             "(" | "[" => i = s.mate(i)?,

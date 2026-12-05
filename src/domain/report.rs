@@ -139,6 +139,17 @@ pub struct Coverage {
     pub scope_desc: String,
     pub raw_clippy_bytes: usize,
     pub rendered_bytes: usize,
+    pub skipped: Vec<String>,
+}
+
+impl Coverage {
+    pub fn completeness(&self) -> &'static str {
+        if self.skipped.is_empty() {
+            "full"
+        } else {
+            "partial"
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,6 +181,7 @@ pub struct Report {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verdict {
     Clean,
+    Partial,
     Violations,
     ToolFailure,
 }
@@ -183,6 +195,8 @@ pub fn verdict(report: &Report) -> Verdict {
         || has_denied
     {
         Verdict::Violations
+    } else if !report.coverage.skipped.is_empty() {
+        Verdict::Partial
     } else {
         Verdict::Clean
     }
@@ -280,8 +294,13 @@ fn summary(report: &Report) -> Vec<String> {
             "fplint: lint уровня deny: {denied}. Сборка с ними не проходит."
         ));
     }
-    if verdict(report) == Verdict::Clean {
-        lines.push("fplint: чисто".to_string());
+    match verdict(report) {
+        Verdict::Clean => lines.push("fplint: чисто".to_string()),
+        Verdict::Partial => lines.push(format!(
+            "fplint: partial (no blocking findings; skipped: {})",
+            report.coverage.skipped.join(", ")
+        )),
+        Verdict::Violations | Verdict::ToolFailure => {}
     }
     lines
 }
@@ -306,10 +325,16 @@ pub fn deduplicate(report: &mut Report) {
 
 pub fn render_compact(report: &Report, full: bool) -> String {
     let c = &report.coverage;
+    let skipped = if c.skipped.is_empty() {
+        String::new()
+    } else {
+        format!(", skipped={}", c.skipped.join(","))
+    };
     format!(
-        "{}coverage: {} files, scope={}, clippy={}, build_finished={}, metadata={}, git_diff={}\n",
+        "{}coverage: {} files, completeness={}{skipped}, scope={}, clippy={}, build_finished={}, metadata={}, git_diff={}\n",
         render(report, full),
         c.files_scanned,
+        c.completeness(),
         c.scope_desc,
         c.clippy_ran,
         c.build_finished_ok,
@@ -319,15 +344,19 @@ pub fn render_compact(report: &Report, full: bool) -> String {
 }
 
 fn coverage_json(c: &Coverage) -> String {
-    object!(files_scanned=>c.files_scanned, clippy_ran=>c.clippy_ran, clippy_exit_ok=>c.clippy_exit_ok,
-        build_finished_ok=>c.build_finished_ok, metadata_ok=>c.metadata_ok, git_diff_ok=>c.git_diff_ok,
-        scope_desc=>quote(&c.scope_desc),raw_clippy_bytes=>c.raw_clippy_bytes,rendered_bytes=>c.rendered_bytes)
+    object!(files_scanned=>c.files_scanned, completeness=>quote(c.completeness()),
+        skipped=>array(&c.skipped, |s| quote(s)), clippy_ran=>c.clippy_ran,
+        clippy_exit_ok=>c.clippy_exit_ok, build_finished_ok=>c.build_finished_ok,
+        metadata_ok=>c.metadata_ok, git_diff_ok=>c.git_diff_ok,
+        scope_desc=>quote(&c.scope_desc), raw_clippy_bytes=>c.raw_clippy_bytes,
+        rendered_bytes=>c.rendered_bytes)
 }
 
 pub fn render_json(r: &Report) -> String {
     let status = match verdict(r) {
         Verdict::ToolFailure => "tool_failure",
         Verdict::Clean => "clean",
+        Verdict::Partial => "partial",
         Verdict::Violations => "violations",
     };
     let visible = if r.repair_packet.is_some() {
@@ -491,5 +520,20 @@ mod tests {
             ..Report::default()
         };
         assert_eq!(verdict(&report), Verdict::ToolFailure);
+    }
+
+    #[test]
+    fn skipped_checks_mark_partial_and_stay_independent_of_violations() {
+        let mut partial = Report::default();
+        partial.coverage.skipped = vec!["clippy".into(), "typecheck".into()];
+        assert_eq!(verdict(&partial), Verdict::Partial);
+        assert_eq!(partial.coverage.completeness(), "partial");
+        assert!(render_compact(&partial, false).contains("fplint: partial"));
+        assert!(render_compact(&partial, false).contains("skipped=clippy,typecheck"));
+
+        partial.findings.push(finding(1, Principle::P6));
+        assert_eq!(verdict(&partial), Verdict::Violations);
+        assert_eq!(partial.coverage.completeness(), "partial");
+        assert!(render_compact(&partial, false).contains("completeness=partial, skipped=clippy,typecheck"));
     }
 }

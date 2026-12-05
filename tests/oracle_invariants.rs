@@ -118,10 +118,19 @@ fn json_report() {
         Some(1)
     );
     let encoded =
-        json::object!(verdict=>json::escape_json_str("clean"), empty=>json::array(&[0],usize::to_string));
+        json::object!(verdict=>json::escape_json_str("partial"), empty=>json::array(&[0],usize::to_string));
     assert_eq!(
         json::parse(&encoded).unwrap().get("verdict"),
         report.get("verdict")
+    );
+    assert_eq!(
+        report
+            .get("coverage")
+            .unwrap()
+            .get("completeness")
+            .unwrap()
+            .text(),
+        Some("partial")
     );
 }
 
