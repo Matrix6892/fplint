@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 — 2026-12-06
+
+### Fixed
+- **`fplint review` stdlib panic classification:** treat deterministic runtime bounds, UTF-8 char-boundary, arithmetic-overflow, and capacity-overflow panics reported inside `library/core/` or `library/alloc/` (e.g., `library/core/src/slice/index.rs`) as `confirmed-regression (prod-panic)` instead of misclassifying them as `inconclusive` test-harness failures.
+- **`fplint review` `next_action` with secondary `inconclusive` tests:** when confirmed regression test(s) already prove the fix, report secondary `inconclusive` tests alongside the confirmed regression instead of prompting unnecessary retry loops.
+
 ## 0.9.0 — 2026-12-06
 
 ### Added

@@ -169,7 +169,9 @@ fn classify_failure_section(
             detail: message,
         };
     }
-    if is_production_site(&norm_file, line, prod_files, test_lines) {
+    if is_production_site(&norm_file, line, prod_files, test_lines)
+        || is_stdlib_runtime_panic(&norm_file, &message)
+    {
         return SingleRunOutcome::ProdPanic {
             location,
             detail: message,
@@ -179,6 +181,24 @@ fn classify_failure_section(
         location: Some(location),
         detail: message,
     }
+}
+
+fn is_stdlib_runtime_panic(norm_file: &str, message: &str) -> bool {
+    let in_stdlib = norm_file.starts_with("library/core/")
+        || norm_file.starts_with("library/alloc/")
+        || norm_file.contains("/library/core/")
+        || norm_file.contains("/library/alloc/");
+    if !in_stdlib {
+        return false;
+    }
+    let m = message.trim_start();
+    m.starts_with("index out of bounds:")
+        || m.starts_with("range start index ")
+        || m.starts_with("range end index ")
+        || m.starts_with("slice index starts at ")
+        || m.starts_with("byte index ")
+        || m.starts_with("attempt to ")
+        || m.starts_with("capacity overflow")
 }
 
 /// Parse one exact single-test run into a structured failure cause.
@@ -770,21 +790,19 @@ impl ReviewReport {
             );
             return;
         }
-        if let Some(inc) = self
-            .counterfactual
-            .iter()
-            .find(|c| c.kind == CounterfactualKind::Inconclusive)
-        {
-            self.next_action = format!(
-                "inspect inconclusive counterfactual for `{}` ({})",
-                inc.test_name, inc.detail
-            );
-            return;
-        }
         let confirmed_count = self
             .counterfactual
             .iter()
             .filter(|c| c.kind.is_confirmed_regression())
+            .count();
+        let inconclusive = self
+            .counterfactual
+            .iter()
+            .find(|c| c.kind == CounterfactualKind::Inconclusive);
+        let inconclusive_count = self
+            .counterfactual
+            .iter()
+            .filter(|c| c.kind == CounterfactualKind::Inconclusive)
             .count();
         if let Some(reg) = self
             .counterfactual
@@ -796,19 +814,37 @@ impl ReviewReport {
                 .iter()
                 .filter(|c| c.kind == CounterfactualKind::UnchangedBehavior)
                 .count();
-            self.next_action = if unchanged_count > 0 {
-                format!(
-                    "{confirmed_count} regression test(s) confirmed (e.g. `{}`: {}); {unchanged_count} unchanged-behavior test(s) are supplementary — ready for merge review",
+            self.next_action = match (inconclusive, unchanged_count) {
+                (Some(inc), 0) => format!(
+                    "{confirmed_count} regression test(s) confirmed (e.g. `{}`: {}); {inconclusive_count} secondary test(s) inconclusive (e.g. `{}`) — ready for merge review if unrelated",
+                    reg.test_name,
+                    reg.kind.label(),
+                    inc.test_name
+                ),
+                (Some(inc), u) => format!(
+                    "{confirmed_count} regression test(s) confirmed (e.g. `{}`: {}); {u} unchanged-behavior and {inconclusive_count} inconclusive test(s) (e.g. `{}`) are secondary — ready for merge review if unrelated",
+                    reg.test_name,
+                    reg.kind.label(),
+                    inc.test_name
+                ),
+                (None, u) if u > 0 => format!(
+                    "{confirmed_count} regression test(s) confirmed (e.g. `{}`: {}); {u} unchanged-behavior test(s) are supplementary — ready for merge review",
                     reg.test_name,
                     reg.kind.label()
-                )
-            } else {
-                format!(
+                ),
+                (None, _) => format!(
                     "regression proven by `{}` ({}); ready for merge review",
                     reg.test_name,
                     reg.kind.label()
-                )
+                ),
             };
+            return;
+        }
+        if let Some(inc) = inconclusive {
+            self.next_action = format!(
+                "inspect inconclusive counterfactual for `{}` ({})",
+                inc.test_name, inc.detail
+            );
             return;
         }
         if !self.test_edits.is_empty() {
@@ -1293,6 +1329,85 @@ mod tests {
         assert!(
             rep.next_action.contains("1 regression test(s) confirmed")
                 && rep.next_action.contains("1 unchanged-behavior test(s) are supplementary")
+                && rep.next_action.contains("ready for merge review"),
+            "unexpected next_action: {}",
+            rep.next_action
+        );
+    }
+
+    #[test]
+    fn stdlib_slice_and_utf8_panics_classify_as_prod_panic_while_harness_stays_inconclusive() {
+        let prods = prod_set(&["src/eval.rs"]);
+        let test_lines = TestLineMap::new();
+        let slice_panic = "\nrunning 1 test\n\
+            test bounds ... FAILED\n\n\
+            failures:\n\n\
+            ---- bounds stdout ----\n\
+            thread 'bounds' panicked at 'range start index 10 out of range for slice of length 3', library/core/src/slice/index.rs:73:5\n\
+            failures:\n    bounds\n";
+        let out_slice = parse_test_run("bounds", false, false, slice_panic, "", &prods, &test_lines);
+        assert!(
+            matches!(out_slice, SingleRunOutcome::ProdPanic { ref location, ref detail }
+                if location == "library/core/src/slice/index.rs:73:5"
+                    && detail.contains("range start index 10")),
+            "expected ProdPanic, got {out_slice:?}"
+        );
+
+        let utf8_panic = "\nrunning 1 test\n\
+            test utf8 ... FAILED\n\n\
+            failures:\n\n\
+            ---- utf8 stdout ----\n\
+            thread 'utf8' panicked at /rustc/abc123/library/core/src/str/mod.rs:123:9:\n\
+            byte index 1 is not a char boundary; it is inside 'é'\n\
+            failures:\n    utf8\n";
+        let out_utf8 = parse_test_run("utf8", false, false, utf8_panic, "", &prods, &test_lines);
+        assert!(
+            matches!(out_utf8, SingleRunOutcome::ProdPanic { .. }),
+            "expected ProdPanic for UTF-8 slice boundary, got {out_utf8:?}"
+        );
+
+        let harness_unwrap = "\nrunning 1 test\n\
+            test harness ... FAILED\n\n\
+            failures:\n\n\
+            ---- harness stdout ----\n\
+            thread 'harness' panicked at 'called `Result::unwrap()` on an `Err` value: Os { code: 2 }', tests/a.rs:12:5\n\
+            failures:\n    harness\n";
+        let out_harness = parse_test_run("harness", false, false, harness_unwrap, "", &prods, &test_lines);
+        assert!(
+            matches!(out_harness, SingleRunOutcome::HarnessFailure { .. }),
+            "expected HarnessFailure for test-file unwrap, got {out_harness:?}"
+        );
+    }
+
+    #[test]
+    fn next_action_keeps_confirmed_regression_primary_when_secondary_inconclusive_exists() {
+        let mut rep = ReviewReport {
+            counterfactual: vec![
+                CounterfactualEvidence {
+                    source_file: "tests/a.rs".into(),
+                    test_name: "secondary_inc".into(),
+                    kind: CounterfactualKind::Inconclusive,
+                    base_sha: "abc".into(),
+                    location: None,
+                    detail: "harness failure".into(),
+                    runs: "harness failure".into(),
+                },
+                CounterfactualEvidence {
+                    source_file: "tests/a.rs".into(),
+                    test_name: "real_reg".into(),
+                    kind: CounterfactualKind::ConfirmedRegressionProdPanic,
+                    base_sha: "abc".into(),
+                    location: Some("src/eval.rs:10:5".into()),
+                    detail: "index out of bounds".into(),
+                    runs: "2/2".into(),
+                },
+            ],
+            ..ReviewReport::default()
+        };
+        rep.compute_next_action();
+        assert!(
+            rep.next_action.contains("1 regression test(s) confirmed")
+                && rep.next_action.contains("secondary test(s) inconclusive")
                 && rep.next_action.contains("ready for merge review"),
             "unexpected next_action: {}",
             rep.next_action

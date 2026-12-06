@@ -1,4 +1,4 @@
-# fplint 0.9.0
+# fplint 0.9.1
 
 Would this regression test have caught the bug? Run `fplint review HEAD` in a Rust Git repository. It shows the changed functions, known callers, test edits, and what happens when the changed tests run against the base revision. No project configuration is required.
 

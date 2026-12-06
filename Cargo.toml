@@ -1,6 +1,6 @@
 [package]
 name = "fplint"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2021"
 description = "Review Rust patches with a call graph and regression tests run against the base revision"
 license-file = "LICENSE"
