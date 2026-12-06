@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unpack pinned static musl fplint v0.9.0 into /tmp and exec it."""
+"""Unpack pinned static musl fplint v0.9.1 into /tmp and exec it."""
 
 from __future__ import annotations
 

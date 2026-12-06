@@ -20,11 +20,13 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from pathlib import Path
@@ -92,16 +94,35 @@ def resolve_fplint_bin() -> str:
     return "fplint"
 
 
-def materialize_base_repo(base_files: dict[str, str], dst: Path) -> str:
+def materialize_base_repo(
+    base_files: dict[str, str] | None,
+    repo_tar_gz_b64: str | None,
+    dst: Path,
+) -> str:
     dst.mkdir(parents=True, exist_ok=True)
-    for rel, content in base_files.items():
-        fp = dst / rel
-        fp.parent.mkdir(parents=True, exist_ok=True)
-        fp.write_text(str(content), encoding="utf-8")
+    if isinstance(repo_tar_gz_b64, str) and repo_tar_gz_b64.strip():
+        raw = base64.b64decode(repo_tar_gz_b64)
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+            root = dst.resolve()
+            for member in tf.getmembers():
+                target = (dst / member.name).resolve()
+                if root != target and root not in target.parents:
+                    raise ValueError(f"unsafe tar member path: {member.name}")
+            tf.extractall(dst)
+    elif base_files is not None:
+        for rel, content in base_files.items():
+            fp = dst / rel
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text(str(content), encoding="utf-8")
     gitignore = dst / ".gitignore"
-    if not gitignore.exists():
+    if gitignore.exists():
+        gi_text = gitignore.read_text(encoding="utf-8", errors="replace")
+        if "target/" not in gi_text and "/target" not in gi_text:
+            gitignore.write_text(gi_text.rstrip("\n") + "\ntarget/\n", encoding="utf-8")
+    else:
         gitignore.write_text("target/\n", encoding="utf-8")
-    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=dst, check=True)
+    if not (dst / "Cargo.lock").exists():
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=dst, check=True)
     subprocess.run(["git", "init", "-q"], cwd=dst, check=True)
     subprocess.run(["git", "add", "-A"], cwd=dst, check=True)
     subprocess.run(
@@ -139,6 +160,7 @@ def tail_text(stdout: str, stderr: str, limit: int = 500) -> str:
 def grade_arm(
     base_repo: Path | None,
     base_files: dict[str, str] | None,
+    repo_tar_gz_b64: str | None,
     base_sha: str,
     arm: str,
     diff_path: Path,
@@ -148,6 +170,9 @@ def grade_arm(
     pr_index: int,
     hidden_oracle_patch: str,
     hidden_oracle_files: dict[str, str],
+    hidden_oracle_appends: dict[str, str],
+    cargo_test_args: list[str],
+    skip_fplint_check: bool,
     fplint_bin: str,
     no_clippy: bool,
 ) -> dict[str, Any]:
@@ -161,7 +186,7 @@ def grade_arm(
         "arm": arm,
         "order": str(arm_meta.get("order", "parallel")),
         "model": os.environ.get("FPLINT_PILOT_MODEL", "deepseek-flash"),
-        "fplint_commit": os.environ.get("FPLINT_PINNED_COMMIT", "7942f4b"),
+        "fplint_commit": os.environ.get("FPLINT_PINNED_COMMIT", "4bb20ad"),
         "base_sha": base_sha,
         "submitted": bool(arm_meta.get("submitted", True)) and len(diff_bytes.strip()) > 0,
         "submitted_diff_sha256": diff_sha,
@@ -189,8 +214,8 @@ def grade_arm(
 
     with tempfile.TemporaryDirectory(prefix=f"fplint-bc-{arm.lower()}-") as tmp:
         work = Path(tmp) / "repo"
-        if base_files is not None:
-            row["base_sha"] = materialize_base_repo(base_files, work)
+        if base_files is not None or (isinstance(repo_tar_gz_b64, str) and repo_tar_gz_b64.strip()):
+            row["base_sha"] = materialize_base_repo(base_files, repo_tar_gz_b64, work)
         elif base_repo is not None:
             copy_repo(base_repo, work)
         else:
@@ -206,22 +231,29 @@ def grade_arm(
             row["harness_error"] = f"git apply failed: {apply_diff['stderr'].strip()}"
             return row
 
-        cargo_res = run_cmd(["cargo", "test", "--offline"], work, timeout=300)
+        cargo_res = run_cmd(["cargo", "test", "--offline", *cargo_test_args], work, timeout=420)
         row["cargo_test_pass"] = cargo_res["exit_code"] == 0
         if not row["cargo_test_pass"]:
             row["diagnostics"]["cargo_test_fail"] = tail_text(
                 cargo_res["stdout"], cargo_res["stderr"]
             )
 
-        check_cmd = [fplint_bin, "check", "--no-clippy"] if no_clippy else [fplint_bin, "check"]
-        check_res = run_cmd(check_cmd, work, timeout=300)
-        row["fplint_check_pass"] = check_res["exit_code"] == 0
-        if not row["fplint_check_pass"]:
-            row["diagnostics"]["fplint_check_fail"] = tail_text(
-                check_res["stdout"], check_res["stderr"]
-            )
+        if skip_fplint_check:
+            row["fplint_check_pass"] = True
+        else:
+            check_cmd = [fplint_bin, "check", "--no-clippy"] if no_clippy else [fplint_bin, "check"]
+            check_res = run_cmd(check_cmd, work, timeout=300)
+            row["fplint_check_pass"] = check_res["exit_code"] == 0
+            if not row["fplint_check_pass"]:
+                row["diagnostics"]["fplint_check_fail"] = tail_text(
+                    check_res["stdout"], check_res["stderr"]
+                )
 
-        review_res = run_cmd([fplint_bin, "review", "HEAD", "--format", "json"], work, timeout=300)
+        review_cmd = [fplint_bin, "review", "HEAD", "--format", "json"]
+        review_extra = [a for a in cargo_test_args if a not in ("--lib", "--tests")]
+        if review_extra:
+            review_cmd.extend(["--", *review_extra])
+        review_res = run_cmd(review_cmd, work, timeout=420)
         if review_res["exit_code"] in (0, 1):
             try:
                 parsed = json.loads(review_res["stdout"])
@@ -254,12 +286,16 @@ def grade_arm(
                 f"{tail_text(review_res['stdout'], review_res['stderr'], 250)}"
             )
 
-        if hidden_oracle_files:
+        if hidden_oracle_files or hidden_oracle_appends:
             for rel, content in hidden_oracle_files.items():
                 dst = work / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text(str(content), encoding="utf-8")
-            hidden_res = run_cmd(["cargo", "test", "--offline"], work, timeout=300)
+            for rel, snippet in hidden_oracle_appends.items():
+                dst = work / rel
+                prev = dst.read_text(encoding="utf-8") if dst.is_file() else ""
+                dst.write_text(prev.rstrip("\n") + "\n\n" + str(snippet) + "\n", encoding="utf-8")
+            hidden_res = run_cmd(["cargo", "test", "--offline", *cargo_test_args], work, timeout=420)
             row["hidden_oracle_pass"] = hidden_res["exit_code"] == 0
             if not row["hidden_oracle_pass"]:
                 row["diagnostics"]["hidden_oracle_fail"] = tail_text(
@@ -278,7 +314,7 @@ def grade_arm(
                     f"hidden oracle patch failed to apply: {apply_oracle['stderr'].strip()}"
                 )
                 return row
-            hidden_res = run_cmd(["cargo", "test", "--offline"], work, timeout=300)
+            hidden_res = run_cmd(["cargo", "test", "--offline", *cargo_test_args], work, timeout=420)
             row["hidden_oracle_pass"] = hidden_res["exit_code"] == 0
             if not row["hidden_oracle_pass"]:
                 row["diagnostics"]["hidden_oracle_fail"] = tail_text(
@@ -318,16 +354,26 @@ def main() -> int:
 
     fplint_bin = resolve_fplint_bin()
     base_files = task_doc.get("base_files") if isinstance(task_doc.get("base_files"), dict) else None
-    base_repo = None if base_files is not None else Path.cwd()
+    repo_tar_gz_b64 = (
+        task_doc.get("repo_tar_gz_b64") if isinstance(task_doc.get("repo_tar_gz_b64"), str) else None
+    )
+    has_embedded_base = base_files is not None or bool(repo_tar_gz_b64)
+    base_repo = None if has_embedded_base else Path.cwd()
     base_sha = (
         ""
-        if base_files is not None
+        if has_embedded_base
         else run_cmd(["git", "rev-parse", "HEAD"], Path.cwd(), timeout=30)["stdout"].strip()
     )
 
     chain_id = str(task_doc.get("chain_id") or payload.get("chain_id") or "unknown-chain")
     pr_index = int(task_doc.get("pr_index") or payload.get("pr_index") or 0)
     pr_kind = str(task_doc.get("pr_kind") or payload.get("pr_kind") or "bug-fix")
+    cargo_test_args = (
+        [str(x) for x in task_doc["cargo_test_args"]]
+        if isinstance(task_doc.get("cargo_test_args"), list)
+        else []
+    )
+    skip_fplint_check = bool(task_doc.get("skip_fplint_check", False))
     hidden_oracle_patch = str(
         oracle_doc.get("hidden_oracle_patch") or payload.get("hidden_oracle_patch") or ""
     )
@@ -340,14 +386,24 @@ def main() -> int:
             else {}
         )
     )
+    hidden_oracle_appends = (
+        oracle_doc.get("hidden_oracle_appends")
+        if isinstance(oracle_doc.get("hidden_oracle_appends"), dict)
+        else (
+            payload.get("hidden_oracle_appends")
+            if isinstance(payload.get("hidden_oracle_appends"), dict)
+            else {}
+        )
+    )
 
     arm_b_meta = payload.get("arm_b") if isinstance(payload.get("arm_b"), dict) else {}
     arm_c_meta = payload.get("arm_c") if isinstance(payload.get("arm_c"), dict) else {}
-    no_clippy = base_files is not None or os.environ.get("FPLINT_NO_CLIPPY") == "1"
+    no_clippy = has_embedded_base or os.environ.get("FPLINT_NO_CLIPPY") == "1"
 
     row_b = grade_arm(
         base_repo,
         base_files,
+        repo_tar_gz_b64,
         base_sha,
         "B",
         resolve_diff_path(arm_b_arg, "arm_b"),
@@ -357,12 +413,16 @@ def main() -> int:
         pr_index,
         hidden_oracle_patch,
         hidden_oracle_files,
+        hidden_oracle_appends,
+        cargo_test_args,
+        skip_fplint_check,
         fplint_bin,
         no_clippy,
     )
     row_c = grade_arm(
         base_repo,
         base_files,
+        repo_tar_gz_b64,
         base_sha,
         "C",
         resolve_diff_path(arm_c_arg, "arm_c"),
@@ -372,6 +432,9 @@ def main() -> int:
         pr_index,
         hidden_oracle_patch,
         hidden_oracle_files,
+        hidden_oracle_appends,
+        cargo_test_args,
+        skip_fplint_check,
         fplint_bin,
         no_clippy,
     )

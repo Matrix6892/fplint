@@ -1,0 +1,178 @@
+schema: gvidon/1
+kind: protocol
+protocolKey: fplint-bc-realworld
+title: fplint 0.9.1 real-world open-source Rust Arm B vs Arm C benchmark (DeepSeek)
+
+# Stage 3 real-world benchmark implementing docs/BENCHMARK_BC.md on historical
+# commits from real open-source zero-dependency Rust repositories (2k-60k LOC).
+# Zero-init workflow: neither arm requires `fplint.toml`; Arm B uses `fplint`
+# map/graph/context + `cargo test --offline`, while Arm C adds `fplint review HEAD`
+# before final handoff. Hidden oracle contains the real upstream regression test(s)
+# from each historical fix commit.
+boundary:
+  inputs:
+    - name: task_bundle
+      required: true
+      schema: {type: string}
+    - name: hidden_oracle
+      required: true
+      schema: {type: string}
+  outputs:
+    - name: result
+      required: true
+      schema: {type: object}
+
+graph:
+  failFast: false
+  nodes:
+    - key: arm_b
+      body:
+        kind: agent
+        spec:
+          template: fplint-bc-realworld-arm-b
+          model: deepseek-flash
+          runtime: localhost/gvidon-runtime-ws-99cac516cfa5-fplint-rust-bench:r1-5c7bbd1e
+          timeoutSeconds: 900
+          maxAttempts: 1
+          toolBundles:
+            - name: fplint
+              bundle: ws-d505f97cb6088aeb/bundle-d7e9b06b0b13aff3845e883b15cb9f292130463c5e59fb873586e29a3a83016a
+          materials:
+            - slotKey: task_bundle
+              path: inputs/task.json
+              mediaType: application/json
+          instructions: |
+            You are solving a real-world Rust engineering task inside an isolated container.
+            Follow this workflow strictly:
+
+            1. Initialize the Git repository from the task bundle:
+               `python3 /opt/gvidon/tools/fplint/init_repo.py`
+               This creates `./repo` committed at the base revision.
+            2. Read the `task` field (and optional `cargo_test_args`) from `inputs/task.json`.
+               Inside `./repo`, orient efficiently across this large codebase using
+               `python3 /opt/gvidon/tools/fplint/fplint.py map src`, `graph`, `context`, or targeted search.
+            3. Implement the requested fix/change and appropriate regression tests inside `./repo`
+               (keep code compatible with the installed `rustc 1.63.0`).
+               Do not delete, ignore, or weaken existing tests unless explicitly requested.
+            4. Inside `./repo`, run `cargo test --offline` (appending any `cargo_test_args`
+               from `inputs/task.json` if non-empty) and confirm all tests pass.
+            5. From the workspace root (parent of `./repo`), save your unified diff:
+               `python3 /opt/gvidon/tools/fplint/save_patch.py out/arm_b.diff`
+
+            Do not edit unrelated files and do not leave extra files under `out/`.
+            Return exactly one JSON object:
+            {
+              "result": {
+                "arm": "B",
+                "submitted": true,
+                "files": ["relative/path"],
+                "summary": "..."
+              }
+            }
+            No Markdown fences, no prose outside the object.
+          artifacts:
+            - key: patch_b_file
+              path: out/arm_b.diff
+              mediaType: text/plain
+              consumers: [adjudicate]
+      inputs:
+        task_bundle: {kind: input, port: task_bundle}
+
+    - key: arm_c
+      body:
+        kind: agent
+        spec:
+          template: fplint-bc-realworld-arm-c
+          model: deepseek-flash
+          runtime: localhost/gvidon-runtime-ws-99cac516cfa5-fplint-rust-bench:r1-5c7bbd1e
+          timeoutSeconds: 900
+          maxAttempts: 1
+          toolBundles:
+            - name: fplint
+              bundle: ws-d505f97cb6088aeb/bundle-d7e9b06b0b13aff3845e883b15cb9f292130463c5e59fb873586e29a3a83016a
+          materials:
+            - slotKey: task_bundle
+              path: inputs/task.json
+              mediaType: application/json
+          instructions: |
+            You are solving a real-world Rust engineering task inside an isolated container.
+            Follow this workflow strictly:
+
+            1. Initialize the Git repository from the task bundle:
+               `python3 /opt/gvidon/tools/fplint/init_repo.py`
+               This creates `./repo` committed at the base revision.
+            2. Read the `task` field (and optional `cargo_test_args`) from `inputs/task.json`.
+               Inside `./repo`, orient efficiently across this large codebase using
+               `python3 /opt/gvidon/tools/fplint/fplint.py map src`, `graph`, `context`, or targeted search.
+            3. Implement the requested fix/change and appropriate regression tests inside `./repo`
+               (keep code compatible with the installed `rustc 1.63.0`).
+               Do not delete, ignore, or weaken existing tests unless explicitly requested.
+            4. Inside `./repo`, run `cargo test --offline` (appending any `cargo_test_args`
+               from `inputs/task.json` if non-empty) and confirm all tests pass.
+            5. Before final handoff, run inside `./repo`:
+               `python3 /opt/gvidon/tools/fplint/fplint.py review HEAD`
+               Read the base SHA, changed symbols, test edits, and counterfactual results.
+               If the task is a bug fix and your new or modified tests report
+               `unchanged-behavior` or `inconclusive` with zero confirmed regressions,
+               inspect whether your test actually reproduces the bug on base and refine
+               the fix or tests, then re-run `cargo test --offline` and `fplint.py review HEAD`.
+            6. From the workspace root (parent of `./repo`), save your unified diff:
+               `python3 /opt/gvidon/tools/fplint/save_patch.py out/arm_c.diff`
+
+            Do not edit unrelated files and do not leave extra files under `out/`.
+            Return exactly one JSON object:
+            {
+              "result": {
+                "arm": "C",
+                "submitted": true,
+                "reviewInvocations": 1,
+                "reviewFirstStatuses": [],
+                "editedAfterReview": false,
+                "files": ["relative/path"],
+                "summary": "..."
+              }
+            }
+            No Markdown fences, no prose outside the object.
+          artifacts:
+            - key: patch_c_file
+              path: out/arm_c.diff
+              mediaType: text/plain
+              consumers: [adjudicate]
+      inputs:
+        task_bundle: {kind: input, port: task_bundle}
+
+    - key: adjudicate
+      body:
+        kind: program
+        spec:
+          bundle: ws-d505f97cb6088aeb/bundle-9d64fe4db4059e593d428e2e0c5bff09589bc3831233bf01a6df3667c49ec4cc
+          entrypoint: ["python3", "run.py", "out/arm_b.diff", "out/arm_c.diff"]
+          runtime: localhost/gvidon-runtime-ws-99cac516cfa5-fplint-rust-bench:r1-5c7bbd1e
+          host:
+            timeoutSeconds: 900
+            killProcessGroup: true
+          materials:
+            - slotKey: task_bundle
+              path: inputs/task.json
+              mediaType: application/json
+            - slotKey: hidden_oracle
+              path: inputs/oracle.json
+              mediaType: application/json
+          report: out/report.json
+          artifacts:
+            - key: adjudication_report
+              path: out/adjudication.json
+              mediaType: application/json
+              consumers: []
+            - key: adjudication_jsonl
+              path: out/results.jsonl
+              mediaType: application/x-ndjson
+              consumers: []
+      inputs:
+        task_bundle: {kind: input, port: task_bundle}
+        hidden_oracle: {kind: input, port: hidden_oracle}
+        arm_b: {kind: output, node: arm_b, port: result}
+        arm_c: {kind: output, node: arm_c, port: result}
+
+  outputs:
+    result: {kind: output, node: adjudicate, port: result}
