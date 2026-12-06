@@ -781,16 +781,34 @@ impl ReviewReport {
             );
             return;
         }
+        let confirmed_count = self
+            .counterfactual
+            .iter()
+            .filter(|c| c.kind.is_confirmed_regression())
+            .count();
         if let Some(reg) = self
             .counterfactual
             .iter()
             .find(|c| c.kind.is_confirmed_regression())
         {
-            self.next_action = format!(
-                "regression proven by `{}` ({}); ready for merge review",
-                reg.test_name,
-                reg.kind.label()
-            );
+            let unchanged_count = self
+                .counterfactual
+                .iter()
+                .filter(|c| c.kind == CounterfactualKind::UnchangedBehavior)
+                .count();
+            self.next_action = if unchanged_count > 0 {
+                format!(
+                    "{confirmed_count} regression test(s) confirmed (e.g. `{}`: {}); {unchanged_count} unchanged-behavior test(s) are supplementary — ready for merge review",
+                    reg.test_name,
+                    reg.kind.label()
+                )
+            } else {
+                format!(
+                    "regression proven by `{}` ({}); ready for merge review",
+                    reg.test_name,
+                    reg.kind.label()
+                )
+            };
             return;
         }
         if !self.test_edits.is_empty() {
@@ -1243,6 +1261,41 @@ mod tests {
                         && detail.contains("right: `500`")
             ),
             "unexpected outcome: {outcome:?}"
+        );
+    }
+
+    #[test]
+    fn next_action_notes_supplementary_unchanged_tests_when_regression_is_confirmed() {
+        let mut rep = ReviewReport {
+            counterfactual: vec![
+                CounterfactualEvidence {
+                    source_file: "tests/a.rs".into(),
+                    test_name: "smoke".into(),
+                    kind: CounterfactualKind::UnchangedBehavior,
+                    base_sha: "abc".into(),
+                    location: None,
+                    detail: "passed on base".into(),
+                    runs: "2/2".into(),
+                },
+                CounterfactualEvidence {
+                    source_file: "tests/a.rs".into(),
+                    test_name: "boundary".into(),
+                    kind: CounterfactualKind::ConfirmedRegressionAssertion,
+                    base_sha: "abc".into(),
+                    location: Some("tests/a.rs:10:5".into()),
+                    detail: "assertion failed".into(),
+                    runs: "2/2".into(),
+                },
+            ],
+            ..ReviewReport::default()
+        };
+        rep.compute_next_action();
+        assert!(
+            rep.next_action.contains("1 regression test(s) confirmed")
+                && rep.next_action.contains("1 unchanged-behavior test(s) are supplementary")
+                && rep.next_action.contains("ready for merge review"),
+            "unexpected next_action: {}",
+            rep.next_action
         );
     }
 }

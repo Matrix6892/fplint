@@ -328,3 +328,43 @@ fn init_boundaries_scaffolds_pure_crate_doctor_verifies_and_clippy_enforces() {
         "{leak_out}"
     );
 }
+
+#[test]
+fn doctor_recognizes_workspace_lints_forbid_and_flags_deny_only() {
+    let ws = Workspace::new("ws_lints");
+    ws.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"core\"]\nresolver = \"2\"\n\n\
+         [workspace.lints.rust]\nunsafe_code = \"forbid\"\n\n\
+         [workspace.lints.clippy]\ndisallowed_methods = \"deny\"\ndisallowed_types = \"forbid\"\ndisallowed_macros = \"forbid\"\n",
+    );
+    ws.write("fplint.toml", "pure_crates = [\"core\"]\n");
+    ws.write(
+        "core/Cargo.toml",
+        "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lints]\nworkspace = true\n",
+    );
+    ws.write("core/src/lib.rs", "pub fn ok(x: u32) -> u32 { x + 1 }\n");
+    ws.run(&["init", "--boundaries"], 0);
+
+    // With disallowed_methods = "deny", doctor stays path-heuristic and tells the user to raise deny -> forbid.
+    let with_deny = ws.run(&["doctor", "--format", "json"], 0);
+    assert!(
+        with_deny.contains("boundary core: path-heuristic")
+            && with_deny.contains("clippy::disallowed_methods is deny in Cargo.toml"),
+        "{with_deny}"
+    );
+
+    // Raising disallowed_methods to "forbid" in [workspace.lints.clippy] upgrades to ambient-policy-checked
+    // without needing redundant #![forbid(...)] attributes in core/src/lib.rs!
+    ws.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"core\"]\nresolver = \"2\"\n\n\
+         [workspace.lints.rust]\nunsafe_code = \"forbid\"\n\n\
+         [workspace.lints.clippy]\ndisallowed_methods = \"forbid\"\ndisallowed_types = \"forbid\"\ndisallowed_macros = \"forbid\"\n",
+    );
+    let with_forbid = ws.run(&["doctor", "--format", "json"], 0);
+    assert!(
+        with_forbid.contains("boundary core: ambient-policy-checked"),
+        "{with_forbid}"
+    );
+}

@@ -590,6 +590,7 @@ fn doctor(
             .map(|i| i.0),
     );
     if let Some(graph) = resolved {
+        let ws_manifest = optional_text(&graph.workspace_root().join("Cargo.toml"))?;
         for pkg in graph.workspace_pure_packages(&s.pure, dirs) {
             let local_clippy = optional_text(&pkg.root_dir.join("clippy.toml"))?;
             let effective_clippy = local_clippy.as_deref().or(clippy.as_deref());
@@ -598,12 +599,15 @@ fn doctor(
                 .map(optional_text)
                 .transpose()?
                 .flatten();
+            let pkg_manifest = optional_text(&pkg.manifest_path)?;
             let violations = graph.violations_for_package(pkg, &s.pure);
             let audit = domain::boundaries::audit_pure_crate_boundary(
                 pkg,
                 graph.workspace_root(),
                 effective_clippy,
                 entry_src.as_deref(),
+                pkg_manifest.as_deref(),
+                ws_manifest.as_deref(),
                 violations,
             );
             r.notices.push(audit.notice());

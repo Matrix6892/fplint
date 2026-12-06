@@ -360,19 +360,32 @@ pub struct CrateAttrAudit {
 
 impl CrateAttrAudit {
     pub fn missing_items(&self) -> Vec<String> {
+        self.missing_items_with_deny(&BTreeSet::new())
+    }
+
+    pub fn missing_items_with_deny(&self, deny_only: &BTreeSet<RequiredForbid>) -> Vec<String> {
         let mut out = Vec::new();
         if !self.present.contains(&RequiredForbid::UnsafeCode) {
-            out.push("#![forbid(unsafe_code)]".into());
+            if deny_only.contains(&RequiredForbid::UnsafeCode) {
+                out.push("unsafe_code is deny in Cargo.toml (allows #[allow]; raise to forbid)".into());
+            } else {
+                out.push("#![forbid(unsafe_code)]".into());
+            }
         }
         let mut clippy_missing = Vec::new();
-        if !self.present.contains(&RequiredForbid::DisallowedMethods) {
-            clippy_missing.push("clippy::disallowed_methods");
-        }
-        if !self.present.contains(&RequiredForbid::DisallowedTypes) {
-            clippy_missing.push("clippy::disallowed_types");
-        }
-        if !self.present.contains(&RequiredForbid::DisallowedMacros) {
-            clippy_missing.push("clippy::disallowed_macros");
+        for (req, name) in [
+            (RequiredForbid::DisallowedMethods, "clippy::disallowed_methods"),
+            (RequiredForbid::DisallowedTypes, "clippy::disallowed_types"),
+            (RequiredForbid::DisallowedMacros, "clippy::disallowed_macros"),
+        ] {
+            if self.present.contains(&req) {
+                continue;
+            }
+            if deny_only.contains(&req) {
+                out.push(format!("{name} is deny in Cargo.toml (allows #[allow]; raise to forbid)"));
+            } else {
+                clippy_missing.push(name);
+            }
         }
         if !clippy_missing.is_empty() {
             out.push(format!(
@@ -385,6 +398,150 @@ impl CrateAttrAudit {
 
     pub fn is_complete(&self) -> bool {
         self.present.len() == 4
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ManifestLintAudit {
+    pub forbid: BTreeSet<RequiredForbid>,
+    pub deny_only: BTreeSet<RequiredForbid>,
+}
+
+/// Inspect `[lints.rust]` / `[lints.clippy]` in a package `Cargo.toml`, and when
+/// `[lints] workspace = true` is set, also inherit `[workspace.lints.*]` from
+/// the workspace root manifest.
+pub fn audit_manifest_lints(
+    pkg_manifest: Option<&str>,
+    workspace_manifest: Option<&str>,
+) -> ManifestLintAudit {
+    let mut out = ManifestLintAudit::default();
+    let Some(pkg_toml) = pkg_manifest else {
+        return out;
+    };
+    let inherits_workspace = parse_toml_lint_sections(pkg_toml, false, &mut out);
+    if inherits_workspace {
+        if let Some(ws_toml) = workspace_manifest {
+            let _ = parse_toml_lint_sections(ws_toml, true, &mut out);
+        }
+    }
+    for req in &out.forbid {
+        out.deny_only.remove(req);
+    }
+    out
+}
+
+fn parse_toml_lint_sections(
+    src: &str,
+    workspace_mode: bool,
+    out: &mut ManifestLintAudit,
+) -> bool {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Sec {
+        Other,
+        LintsRoot,
+        Rust,
+        Clippy,
+    }
+    let mut sec = Sec::Other;
+    let mut inherits_workspace = false;
+    for raw in src.lines() {
+        let line = strip_toml_comment(raw).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') && !line.starts_with("[[") {
+            let header = line[1..line.len() - 1].trim();
+            sec = match (workspace_mode, header) {
+                (false, "lints") => Sec::LintsRoot,
+                (false, "lints.rust") | (true, "workspace.lints.rust") => Sec::Rust,
+                (false, "lints.clippy") | (true, "workspace.lints.clippy") => Sec::Clippy,
+                _ => Sec::Other,
+            };
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim();
+        match sec {
+            Sec::LintsRoot if key == "workspace" && val == "true" => inherits_workspace = true,
+            Sec::Rust if key == "unsafe_code" => record_toml_lint_level(val, RequiredForbid::UnsafeCode, out),
+            Sec::Clippy => {
+                let req = match key {
+                    "disallowed_methods" => Some(RequiredForbid::DisallowedMethods),
+                    "disallowed_types" => Some(RequiredForbid::DisallowedTypes),
+                    "disallowed_macros" => Some(RequiredForbid::DisallowedMacros),
+                    _ => None,
+                };
+                if let Some(req) = req {
+                    record_toml_lint_level(val, req, out);
+                }
+            }
+            Sec::Other | Sec::LintsRoot | Sec::Rust => {}
+        }
+    }
+    inherits_workspace
+}
+
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_str = false;
+    let mut quote = '\0';
+    let mut esc = false;
+    for (i, ch) in line.char_indices() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if ch == '\\' && quote == '"' {
+                esc = true;
+            } else if ch == quote {
+                in_str = false;
+            }
+        } else if ch == '"' || ch == '\'' {
+            in_str = true;
+            quote = ch;
+        } else if ch == '#' {
+            return &line[..i];
+        }
+    }
+    line
+}
+
+fn record_toml_lint_level(raw_val: &str, req: RequiredForbid, out: &mut ManifestLintAudit) {
+    let level = extract_lint_level(raw_val);
+    match level.as_deref() {
+        Some("forbid") => {
+            out.forbid.insert(req);
+        }
+        Some("deny") => {
+            out.deny_only.insert(req);
+        }
+        _ => {}
+    }
+}
+
+fn extract_lint_level(raw_val: &str) -> Option<String> {
+    let trimmed = raw_val.trim();
+    if let Some(s) = unquote_toml_str(trimmed) {
+        return Some(s);
+    }
+    let inner = trimmed.strip_prefix('{')?.strip_suffix('}')?;
+    for part in inner.split(',') {
+        let Some((k, v)) = part.split_once('=') else {
+            continue;
+        };
+        if k.trim() == "level" {
+            return unquote_toml_str(v.trim());
+        }
+    }
+    None
+}
+
+fn unquote_toml_str(raw: &str) -> Option<String> {
+    if raw.len() >= 2 && ((raw.starts_with('"') && raw.ends_with('"')) || (raw.starts_with('\'') && raw.ends_with('\''))) {
+        Some(raw[1..raw.len() - 1].to_owned())
+    } else {
+        None
     }
 }
 
@@ -667,6 +824,8 @@ pub fn audit_pure_crate_boundary(
     workspace_root: &Path,
     clippy_toml: Option<&str>,
     entry_src: Option<&str>,
+    pkg_manifest: Option<&str>,
+    workspace_manifest: Option<&str>,
     violations: Vec<TransitiveDepViolation>,
 ) -> BoundaryAudit {
     let manifest_rel = rel_display(&pkg.manifest_path, workspace_root);
@@ -684,8 +843,13 @@ pub fn audit_pure_crate_boundary(
     }
     let clippy_issues = audit_boundary_clippy_toml(clippy_toml);
     missing.extend(clippy_issues);
+    let manifest_lints = audit_manifest_lints(pkg_manifest, workspace_manifest);
     match entry_src {
-        Some(src) => missing.extend(audit_crate_attributes(src).missing_items()),
+        Some(src) => {
+            let mut attrs = audit_crate_attributes(src);
+            attrs.present.extend(manifest_lints.forbid);
+            missing.extend(attrs.missing_items_with_deny(&manifest_lints.deny_only));
+        }
         None => missing.push("crate root source file unreadable".into()),
     }
     let status = if missing.is_empty() {
@@ -818,5 +982,30 @@ mod tests {
         let full = format!("{BOUNDARY_ATTRIBUTES_SNIPPET}\npub fn ok() -> u8 {{ 1 }}\n");
         let audit = audit_crate_attributes(&full);
         assert!(audit.is_complete(), "{audit:?}");
+    }
+
+    #[test]
+    fn manifest_and_workspace_lints_distinguish_forbid_from_deny() {
+        let ws = r#"
+[workspace.lints.rust]
+unsafe_code = "forbid"
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+disallowed_types = { level = "forbid", priority = -1 }
+disallowed_macros = "forbid"
+"#;
+        let pkg = "[package]\nname = \"core\"\n[lints]\nworkspace = true\n";
+        let res = audit_manifest_lints(Some(pkg), Some(ws));
+        assert!(res.forbid.contains(&RequiredForbid::UnsafeCode));
+        assert!(res.forbid.contains(&RequiredForbid::DisallowedTypes));
+        assert!(res.forbid.contains(&RequiredForbid::DisallowedMacros));
+        assert!(!res.forbid.contains(&RequiredForbid::DisallowedMethods));
+        assert!(res.deny_only.contains(&RequiredForbid::DisallowedMethods));
+
+        // Package without `[lints] workspace = true` must NOT inherit workspace lints.
+        let non_inheriting = "[package]\nname = \"shell\"\n";
+        let none = audit_manifest_lints(Some(non_inheriting), Some(ws));
+        assert!(none.forbid.is_empty());
+        assert!(none.deny_only.is_empty());
     }
 }
