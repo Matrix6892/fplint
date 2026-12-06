@@ -342,6 +342,34 @@ fn parse_panic_header(section: &str) -> Option<(String, usize, usize, String)> {
                 return Some((file, ln, col, cap_text(&msg, 220)));
             }
         }
+        if let Some(hit) = parse_legacy_multiline_panic(after, &lines[idx + 1..]) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+/// Rust <1.73 `assert_eq!`/`assert_ne!` panics span multiple lines before `', file:line:col`.
+fn parse_legacy_multiline_panic(
+    after: &str,
+    rest: &[&str],
+) -> Option<(String, usize, usize, String)> {
+    let first = after.strip_prefix('\'')?;
+    let mut parts = vec![first.trim().to_owned()];
+    for next in rest.iter().take(6) {
+        let t = next.trim();
+        if let Some((before_loc, loc_raw)) = t.rsplit_once("', ") {
+            if let Some((file, ln, col)) = parse_file_line_col(loc_raw) {
+                if !before_loc.is_empty() {
+                    parts.push(before_loc.to_owned());
+                }
+                return Some((file, ln, col, cap_text(&parts.join(" | "), 220)));
+            }
+        }
+        if t.is_empty() || t.starts_with("note: run with") || t.starts_with("stack backtrace:") {
+            break;
+        }
+        parts.push(t.to_owned());
     }
     None
 }
@@ -1182,5 +1210,39 @@ mod tests {
         let crashed = "\nrunning 2 tests\ntest ok_case ... ok\n";
         let partial = parse_batch_test_run(&names, false, false, crashed, "", &prods, &test_lines);
         assert!(partial.is_empty());
+    }
+
+    #[test]
+    fn parses_legacy_rust_1_63_multiline_assert_eq_panic() {
+        let prods = prod_set(&["src/rules.rs"]);
+        let test_lines = TestLineMap::new();
+        let legacy_out = "\nrunning 1 test\n\
+            test boundary ... FAILED\n\n\
+            failures:\n\n\
+            ---- boundary stdout ----\n\
+            thread 'boundary' panicked at 'assertion failed: `(left == right)`\n\
+              left: `0`,\n\
+             right: `500`', tests/pricing.rs:20:5\n\
+            note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\
+            failures:\n    boundary\n";
+        let outcome = parse_test_run(
+            "boundary",
+            false,
+            false,
+            legacy_out,
+            "",
+            &prods,
+            &test_lines,
+        );
+        assert!(
+            matches!(
+                outcome,
+                SingleRunOutcome::AssertionFailure { location: Some(ref loc), ref detail }
+                    if loc == "tests/pricing.rs:20:5"
+                        && detail.starts_with("assertion failed: `(left == right)`")
+                        && detail.contains("right: `500`")
+            ),
+            "unexpected outcome: {outcome:?}"
+        );
     }
 }
