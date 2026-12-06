@@ -1,7 +1,7 @@
 schema: gvidon/1
 kind: protocol
 protocolKey: fplint-bc-pilot
-title: fplint 0.8.0 paired Arm B vs Arm C pilot (DeepSeek)
+title: fplint 0.9.0 paired Arm B vs Arm C pilot (DeepSeek)
 
 # Pre-registered paired benchmark from docs/BENCHMARK_BC.md.
 # Runs Arm B (fplint policy + compression, no `review`) and Arm C (identical
@@ -36,7 +36,7 @@ graph:
           maxAttempts: 1
           toolBundles:
             - name: fplint
-              bundle: ws-d505f97cb6088aeb/bundle-8415c0ab1eb59881d671f4e1decc485876db7f193da4485920c0cd3286075e44
+              bundle: ws-d505f97cb6088aeb/bundle-008ffca7f80d0b5349f8ca7b57b73727f3df05932dace5392d8391535f5795a8
           materials:
             - slotKey: task_bundle
               path: inputs/task.json
@@ -90,7 +90,7 @@ graph:
           maxAttempts: 1
           toolBundles:
             - name: fplint
-              bundle: ws-d505f97cb6088aeb/bundle-8415c0ab1eb59881d671f4e1decc485876db7f193da4485920c0cd3286075e44
+              bundle: ws-d505f97cb6088aeb/bundle-008ffca7f80d0b5349f8ca7b57b73727f3df05932dace5392d8391535f5795a8
           materials:
             - slotKey: task_bundle
               path: inputs/task.json
@@ -147,7 +147,7 @@ graph:
       body:
         kind: program
         spec:
-          bundle: ws-d505f97cb6088aeb/bundle-889ca5d20f22496c2eb3a4d7613bd793aa3cdb26a0bb1591ce441523f79589b1
+          bundle: ws-d505f97cb6088aeb/bundle-e02d0c148a2d6a919659d20e9d59e0d99cdc8f7af11ac45a0088d7cdf63f3cf4
           entrypoint: ["python3", "run.py", "out/arm_b.diff", "out/arm_c.diff"]
           runtime: localhost/gvidon-runtime-ws-99cac516cfa5-fplint-rust-bench:r1-5c7bbd1e
           host:

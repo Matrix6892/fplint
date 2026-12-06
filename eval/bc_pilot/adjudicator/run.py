@@ -79,10 +79,12 @@ def resolve_fplint_bin() -> str:
         return env_bin
     bundled = Path(__file__).resolve().parent / "fplint.gz.b64"
     if bundled.is_file():
-        dst = Path("/tmp/fplint-af4a2be")
+        payload_bytes = bundled.read_bytes()
+        digest = hashlib.sha256(payload_bytes).hexdigest()[:12]
+        dst = Path(f"/tmp/fplint-{digest}")
         if not (dst.is_file() and os.access(dst, os.X_OK)):
-            raw = gzip.decompress(base64.b64decode(bundled.read_text(encoding="ascii")))
-            tmp = dst.with_name(f".fplint-af4a2be.{os.getpid()}.tmp")
+            raw = gzip.decompress(base64.b64decode(payload_bytes))
+            tmp = dst.with_name(f".fplint-{digest}.{os.getpid()}.tmp")
             tmp.write_bytes(raw)
             tmp.chmod(0o755)
             os.replace(tmp, dst)
@@ -159,7 +161,7 @@ def grade_arm(
         "arm": arm,
         "order": str(arm_meta.get("order", "parallel")),
         "model": os.environ.get("FPLINT_PILOT_MODEL", "deepseek-flash"),
-        "fplint_commit": os.environ.get("FPLINT_PINNED_COMMIT", "af4a2be"),
+        "fplint_commit": os.environ.get("FPLINT_PINNED_COMMIT", "7942f4b"),
         "base_sha": base_sha,
         "submitted": bool(arm_meta.get("submitted", True)) and len(diff_bytes.strip()) > 0,
         "submitted_diff_sha256": diff_sha,
