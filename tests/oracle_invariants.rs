@@ -416,6 +416,32 @@ fn real_compiler_packets_preserve_locations_and_expand() {
     );
 }
 #[test]
+fn long_chain_requires_strict_profile_or_an_explicit_rule() {
+    let ws = Workspace::new();
+    let src = "pub fn chain(v: &[u8]) -> Vec<u8> { v.iter().copied().map(|x| x).filter(|_| true).take(3).rev().collect() }";
+    ws.package(".", "chain_demo", "", src);
+    let fast = ["--no-clippy", "src/lib.rs", "--format", "json"];
+    let has_chain = |out: Output| {
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("long-chain")
+    };
+    assert!(!has_chain(ws.run(&fast, 0)));
+    ws.run(&["init"], 0);
+    assert!(!fs::read_to_string(ws.0.join("fplint.toml"))
+        .unwrap()
+        .contains("eval/"));
+    assert!(!has_chain(ws.run(&fast, 0)));
+    assert!(has_chain(
+        ws.run(&[fast.as_slice(), &["--profile", "strict"]].concat(), 1)
+    ));
+    for (level, code) in [("advice", 0), ("error", 1)] {
+        ws.write("fplint.toml", &format!("[rules]\nlong-chain = '{level}'\n"));
+        assert!(has_chain(ws.run(&fast, code)));
+    }
+}
+
+#[test]
 fn exclude_allows_explicit_files_and_advice_respects_profile() {
     let ws = Workspace::new();
     ws.write("fplint.toml", "exclude = ['fixtures']");

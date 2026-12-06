@@ -6,6 +6,51 @@ fn default_pure() -> PureConfig {
 }
 
 #[test]
+fn try_binding_uses_the_declared_ok_type_of_the_resolved_call() {
+    let src = r#"
+        trait Inspect { fn inspect(&self); }
+        impl Inspect for String { fn inspect(&self) {} }
+        impl Inspect for Result<Packet, ()> { fn inspect(&self) {} }
+        struct Packet;
+        impl Packet { fn inspect(&self) { let _ = std::env::var("FLAG"); } }
+        struct Reader;
+        impl Reader { fn load(&self) -> Result<Packet, ()> { Ok(Packet) } }
+        fn known(r: &Reader) -> Result<(), ()> { let out = r.load()?; out.inspect(); Ok(()) }
+        fn make() -> ::core::result::Result<Packet, ()> { Ok(Packet) }
+        fn free() -> Result<(), ()> { let out = make()?; out.inspect(); Ok(()) }
+        fn generic<Packet>(value: Packet) -> Result<Packet, ()> { Ok(value) }
+        fn uncertain<T: Inspect>(value: T) -> Result<(), ()> { let out = generic(value)?; out.inspect(); Ok(()) }
+        fn wrapped(r: &Reader) { let out = r.load(); out.inspect(); }
+    "#;
+    let shadow = r#"
+        use crate::{Packet, Inspect};
+        type Result<T, E> = core::result::Result<E, T>;
+        fn make_shadow() -> Result<Packet, String> { Ok(String::new()) }
+        fn shadowed() -> core::result::Result<(), Packet> { let out = make_shadow()?; out.inspect(); Ok(()) }
+    "#;
+    let graph = ProjectGraph::build(
+        &[
+            ("src/lib.rs".into(), src.into()),
+            ("src/shadow.rs".into(), shadow.into()),
+        ],
+        &default_pure(),
+        &SealManifest::default(),
+    );
+    for name in ["known", "free"] {
+        let node = graph.find_symbol(name)[0];
+        assert!(node.effects.has_known_effect(), "{name}");
+        assert!(node.callees.iter().any(|e| graph.nodes[e.target]
+            .qualified_name
+            .ends_with("Packet::inspect")));
+    }
+    for name in ["uncertain", "wrapped", "shadowed"] {
+        let node = graph.find_symbol(name)[0];
+        assert!(node.effects.has_any_unresolved(), "{name}");
+        assert!(!node.effects.has_known_effect(), "{name}");
+    }
+}
+
+#[test]
 fn a_long_cycle_preserves_reachable_effects() {
     let mut shell = String::new();
     for i in 0..12 {
@@ -48,7 +93,10 @@ fn impl_parameter_shadowing_a_concrete_type_stays_unresolved() {
     let generic = graph.find_symbol("generic")[0];
     assert!(!generic.effects.has_known_effect());
     assert_eq!(generic.effects.unresolved.len(), 2, "{:?}", generic.effects);
-    assert_eq!(graph.find_symbol("concrete")[0].return_type.as_deref(), Some("W"));
+    assert!(graph.find_symbol("use_concrete")[0].callees.iter().any(|edge| {
+        let target = &graph.nodes[edge.target];
+        target.impl_target.as_deref() == Some("W") && target.name == "enabled"
+    }));
     assert!(graph.find_symbol("use_concrete")[0].effects.has_known_effect());
 }
 

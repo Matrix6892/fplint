@@ -310,7 +310,7 @@ fn scan_body_calls(
     idx: &CallIndices,
 ) -> (Vec<(usize, usize)>, Vec<UnresolvedCall>) {
     let s = &fd.syntax;
-    let mut hits = Vec::new();
+    let mut resolved = BTreeMap::new();
     let mut unresolved = Vec::new();
     for i in body {
         if s.excluded.get(i) != Some(&false) {
@@ -325,8 +325,8 @@ fn scan_body_calls(
         }
         let line = s.tokens[i].line;
         if i > 0 && s.text(i - 1) == "." {
-            if let Some(target) = resolve_dot_call(fd, i, name, caller_impl, nodes, idx) {
-                hits.push((target, line));
+            if let Some(target) = resolve_dot_call(fd, i, caller_impl, nodes, idx, &resolved) {
+                resolved.insert(i, target);
             } else {
                 unresolved.push(classify_unresolved_method(fd, i, name, line, nodes, idx));
             }
@@ -339,7 +339,7 @@ fn scan_body_calls(
                     .get(&(fd.file.clone(), ty.to_owned(), name.to_owned()))
                     .copied().flatten()
             }) {
-                hits.push((target, line));
+                resolved.insert(i, target);
             } else if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
                 unresolved.push(classify_unresolved_path(
                     fd, i, &qual, name, line, false, nodes,
@@ -348,7 +348,7 @@ fn scan_body_calls(
             continue;
         }
         if let Some(target) = resolve_path_call(fd, i, caller_scope, &qual, name, idx) {
-            hits.push((target, line));
+            resolved.insert(i, target);
             continue;
         }
         if name.starts_with(|c: char| c.is_ascii_uppercase()) {
@@ -372,18 +372,23 @@ fn scan_body_calls(
             nodes,
         ));
     }
+    let hits = resolved
+        .into_iter()
+        .map(|(at, target)| (target, s.tokens[at].line))
+        .collect();
     (hits, unresolved)
 }
 
 fn resolve_dot_call(
     fd: &FileData,
     i: usize,
-    name: &str,
     caller_impl: Option<&str>,
     nodes: &[FnNode],
     idx: &CallIndices,
+    resolved: &BTreeMap<usize, usize>,
 ) -> Option<usize> {
     let s = &fd.syntax;
+    let name = s.text(i);
     if i >= 2 && s.text(i - 2) == "self" {
         let ty = caller_impl?;
         return idx
@@ -391,7 +396,7 @@ fn resolve_dot_call(
             .get(&(fd.file.clone(), ty.to_owned(), name.to_owned()))
             .copied().flatten();
     }
-    let (receiver_ty, origin) = confirmed_receiver_type(fd, i, caller_impl, nodes, idx)?;
+    let (receiver_ty, origin) = confirmed_receiver_type(fd, i, caller_impl, nodes, idx, resolved)?;
     let ids = idx.by_type_method.get(&(receiver_ty, name.to_owned()))?;
     let mut reachable = ids.iter().copied().filter(|&id| {
         nodes.get(id).is_some_and(|n| can_reach_method(fd, origin, n, idx))
@@ -406,6 +411,7 @@ fn confirmed_receiver_type<'a>(
     caller_impl: Option<&str>,
     nodes: &'a [FnNode],
     idx: &CallIndices,
+    resolved: &BTreeMap<usize, usize>,
 ) -> Option<(String, &'a str)> {
     let s = &fd.syntax;
     let recv_idx = method_idx.checked_sub(2)?;
@@ -438,8 +444,14 @@ fn confirmed_receiver_type<'a>(
             let binding = binding_at(&fd.bindings, base, base_idx)?;
             match &binding.ty {
                 ReceiverType::Concrete(ty) => (ty.clone(), fd.file.as_str()),
-                ReceiverType::CallResult(callee) => {
-                    call_result_type(fd, *callee, caller_impl, nodes, idx)?
+                ReceiverType::CallResult(callee) | ReceiverType::TryResult(callee) => {
+                    let decl = nodes.get(*resolved.get(callee)?)?;
+                    let ty = match (&binding.ty, decl.return_type.as_ref()?) {
+                        (ReceiverType::TryResult(_), super::ReturnType::ResultOk(ty))
+                        | (ReceiverType::CallResult(_), super::ReturnType::Nominal(ty)) => ty,
+                        _ => return None,
+                    };
+                    (ty.clone(), decl.file.as_str())
                 }
                 ReceiverType::Sequence(_) | ReceiverType::Index | ReceiverType::Unknown => return None,
             }
@@ -466,7 +478,10 @@ fn confirmed_receiver_type<'a>(
     } else if recv == ")" {
         let open = s.mate(recv_idx)?;
         let fn_idx = open.checked_sub(1)?;
-        return call_result_type(fd, fn_idx, caller_impl, nodes, idx);
+        let decl = nodes.get(*resolved.get(&fn_idx)?)?;
+        if let Some(super::ReturnType::Nominal(ty)) = &decl.return_type {
+            return Some((ty.clone(), &decl.file));
+        }
     } else if recv == "}" {
         let open = s.mate(recv_idx)?;
         let ty_idx = open.checked_sub(1)?;
@@ -476,31 +491,6 @@ fn confirmed_receiver_type<'a>(
         }
     }
     None
-}
-
-fn call_result_type<'a>(
-    fd: &FileData,
-    at: usize,
-    owner: Option<&str>,
-    nodes: &'a [FnNode],
-    idx: &CallIndices,
-) -> Option<(String, &'a str)> {
-    let s = &fd.syntax;
-    if !is_ident(s.text(at)) || at.checked_sub(1).is_some_and(|i| s.text(i) == ".") {
-        return None;
-    }
-    let qual = qualifier_before(s, at);
-    let target = if qual.as_slice() == ["Self"] {
-        idx.by_file_impl
-            .get(&(fd.file.clone(), owner?.to_owned(), s.text(at).to_owned()))
-            .copied()
-            .flatten()?
-    } else {
-        let scope = super::scopes::inline_scope(s, &fd.module_path, at);
-        resolve_path_call(fd, at, &scope, &qual, s.text(at), idx)?
-    };
-    let declaration = nodes.get(target)?;
-    Some((declaration.return_type.clone()?, &declaration.file))
 }
 
 fn classify_unresolved_method(
@@ -822,7 +812,7 @@ fn has_self_receiver(signature: &str) -> bool {
     false
 }
 
-fn crate_root_prefix(file: &str) -> &str {
+pub(super) fn crate_root_prefix(file: &str) -> &str {
     if let Some((prefix, _)) = file.split_once("/src/") {
         prefix
     } else if file.starts_with("src/") {

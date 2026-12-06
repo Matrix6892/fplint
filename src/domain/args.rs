@@ -40,12 +40,22 @@ pub enum Scope {
 }
 
 pub const HELP: &str = "\
-fplint — clippy и собственные правила, одна строка на нарушение
+fplint — проверка патчей в Rust-проектах
 
-Запуск: fplint [review|check|doctor|init|seal|obligations|map|context|graph|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
+Проверка патча (из Git-репозитория, без init):
+  fplint review HEAD                         рабочее дерево относительно HEAD
+  fplint review BASE..HEAD                   два коммита
+  fplint review --merge-base REF             от общей базы до HEAD
+  Опции review: --staged, --require-regression, --block-test-edit KIND,
+                --test-input PATH, --format compact|json
 
-  review [BASE|BASE..HEAD] [--merge-base REF] [--staged] [--require-regression]
-         [--block-test-edit KIND] [--test-input PATH] [--format compact|json]
+Проверки и навигация:
+  fplint check [пути…] [-- аргументы cargo clippy]
+  fplint map [пути…]
+  fplint graph [SYMBOL|FILE:LINE|PATH]
+  fplint context FILE:LINE
+
+Параметры:
   --no-clippy    только собственные правила (миллисекунды, без компиляции)
   --pure ИМЯ     каталог или модуль с чистым кодом; можно повторять
                  (по умолчанию: domain, core)
@@ -57,16 +67,16 @@ fplint — clippy и собственные правила, одна строк�
   --changed | --staged     выбрать изменённые файлы
   --telemetry PATH         записать отчёт JSONL
   --full | --explain-config
-  init --force   перезаписать конфигурацию
+Дополнительные инструменты:
+  init [--force]    установить конфигурацию проекта
+  doctor            проверить конфигурацию и инструменты
+  stats FILE        прочитать журнал телеметрии
   seal [paths…] | seal --check | seal --reopen NAME --reason WHY
-  map [paths…] [--format compact|json]
-  context FILE:LINE [--budget N] [--format compact|json]
-  graph [SYMBOL|FILE:LINE|PATH] [--budget N] [--full] [--format compact|json]
   obligations [paths…] [--format compact|json]
   verify [--mutate] [--counterfactual] [--jobs N]
   -h, --help     эта справка
 
-Пути по умолчанию: текущий каталог. Код возврата: 0 — чисто, 1 — есть нарушения
+Пути по умолчанию: текущий каталог. Код возврата: 0 — нет блокирующих находок, 1 — есть нарушения
 или ошибки компиляции, 2 — анализатор не смог отработать.
 Исключение из собственного правила: `// fplint: allow(правило): причина`.";
 

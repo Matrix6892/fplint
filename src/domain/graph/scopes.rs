@@ -18,6 +18,7 @@ pub(super) enum ReceiverType {
     Concrete(String),
     /// Callee token of a complete initializer call. Its signature is resolved after indexing.
     CallResult(usize),
+    TryResult(usize),
     /// Element of a slice/Vec whose element annotation is nominal.
     Sequence(String),
     Index,
@@ -464,6 +465,21 @@ fn infer_let_type(s: &Syntax, start: usize, limit: usize, bindings: &[Binding]) 
             return binding.ty.clone();
         }
     }
+    if s.text(limit.saturating_sub(1)) == "?" && s.text(limit.saturating_sub(2)) == ")" {
+        if let Some(callee) = s.mate(limit - 2).and_then(|open| open.checked_sub(1)) {
+            // Only the entire RHS may supply the binding's type.
+            let mut head = i + 1;
+            while head + 2 <= callee
+                && is_ident(s.text(head))
+                && (s.text(head + 1) == "." || (s.text(head + 1) == ":" && s.text(head + 2) == ":"))
+            {
+                head += if s.text(head + 1) == "." { 2 } else { 3 };
+            }
+            if head == callee && is_ident(s.text(callee)) {
+                return ReceiverType::TryResult(callee);
+            }
+        }
+    }
     infer_expr_constructor_type(s, i + 1, limit)
 }
 
@@ -507,7 +523,8 @@ pub(super) fn declared_return_type(
     start: usize,
     body: usize,
     owner: Option<&ImplBlock>,
-) -> Option<String> {
+    shadowed: &BTreeSet<&str>,
+) -> Option<super::ReturnType> {
     let (generics, open) = find_fn_generics_and_param_open(s, start, body)?;
     let decl = (start..open).find(|&i| s.text(i) == "fn")?;
     if (0..decl)
@@ -522,18 +539,51 @@ pub(super) fn declared_return_type(
         return None;
     }
     let mut i = arrow + 2;
+    // Recognize the prelude spelling only when the file supplies no competing Result.
+    let prelude = s.text(i) == "Result"
+        && !shadowed.contains("Result")
+        && !shadowed.contains("*")
+        && !generics.contains("Result")
+        && !owner.is_some_and(|block| block.generics.contains("Result"));
+    let path = if s.text(i) == ":" && s.text(i + 1) == ":" {
+        i + 2
+    } else {
+        i
+    };
+    let qualified = matches!(s.text(path), "std" | "core")
+        && (path != i || (!shadowed.contains(s.text(path)) && !shadowed.contains("*")))
+        && s.spell(path + 1..(path + 7).min(body)) == [":", ":", "result", ":", ":", "Result"];
+    let unwrap_result = prelude || qualified;
+    if unwrap_result {
+        let wrapper = if qualified { path + 6 } else { i };
+        if s.text(wrapper + 1) != "<" {
+            return None;
+        }
+        i = wrapper + 2;
+    }
     while matches!(s.text(i), "&" | "mut") || s.text(i).starts_with('\'') {
         i += 1;
     }
     let name = s.text(i);
     let name = if name == "Self" { &owner?.target } else { name };
-    if !matches!(s.text(i + 1), "{" | "where" | "<") || generics.contains(name)
+    let end_ok = if unwrap_result {
+        s.text(i + 1) == ","
+    } else {
+        matches!(s.text(i + 1), "{" | "where" | "<")
+    };
+    if !end_ok
+        || generics.contains(name)
         || owner.is_some_and(|block| block.generics.contains(name))
     {
         return None;
     }
-    name.starts_with(|c: char| c.is_ascii_uppercase())
-        .then(|| name.to_owned())
+    name.starts_with(|c: char| c.is_ascii_uppercase()).then(|| {
+        if unwrap_result {
+            super::ReturnType::ResultOk(name.to_owned())
+        } else {
+            super::ReturnType::Nominal(name.to_owned())
+        }
+    })
 }
 
 fn collect_fn_param_bindings(s: &Syntax, impl_blocks: &[ImplBlock], bindings: &mut Vec<Binding>) {

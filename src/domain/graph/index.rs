@@ -16,7 +16,6 @@ use std::{collections::BTreeSet, ops::Range};
 
 pub(super) struct FileData {
     pub file: String,
-    pub module_path: Vec<String>,
     pub src: String,
     pub syntax: Syntax,
     pub imports: Vec<ImportEntry>,
@@ -52,6 +51,40 @@ pub(super) fn index_project(
         file_data.push(data);
     }
 
+    // A bare payload name can point to an external type or to another module's
+    // namesake. Require a visible project declaration before propagating through '?'.
+    for fd in &file_data {
+        for (id, body) in &fd.fn_bodies {
+            let node = &mut nodes[*id];
+            let Some(super::ReturnType::ResultOk(name)) = &node.return_type else {
+                continue;
+            };
+            let mut definitions = types.iter().filter(|t| {
+                t.name == *name
+                    && super::calls::crate_root_prefix(&t.file)
+                        == super::calls::crate_root_prefix(&fd.file)
+            });
+            let verified = definitions.next().is_some_and(|t| {
+                if definitions.next().is_some() || !matches!(t.kind.as_str(), "struct" | "enum") {
+                    return false;
+                }
+                let mut imports = fd
+                    .imports
+                    .iter()
+                    .filter(|imp| imp.local == *name && imp.scope.contains(&body.start));
+                if let Some(import) = imports.next() {
+                    let mut path = t.module_path.clone();
+                    path.push(t.name.clone());
+                    imports.next().is_none() && import.path == path
+                } else {
+                    t.file == fd.file && t.module_path == node.module_path
+                }
+            });
+            if !verified {
+                node.return_type = None;
+            }
+        }
+    }
     resolve_calls(&file_data, &mut nodes, imports);
     attach_tests_and_types(&file_data, &mut nodes, &types, &tests_index);
 
@@ -79,6 +112,18 @@ fn index_file(
     let scopes = scan_file_scopes(&syntax, &module_path, &impl_blocks);
     collect_types(file, &module_path, &syntax, types);
 
+    let mut shadowed: BTreeSet<&str> = scopes
+        .imports
+        .iter()
+        .map(|imp| imp.local.as_str())
+        .collect();
+    for i in 0..syntax.tokens.len() {
+        if syntax.excluded.get(i) == Some(&false)
+            && matches!(syntax.text(i), "struct" | "enum" | "type" | "union" | "mod")
+        {
+            shadowed.insert(syntax.text(i + 1));
+        }
+    }
     let mut fn_bodies = Vec::new();
     for f in &syntax.functions {
         if f.harness_test {
@@ -95,7 +140,7 @@ fn index_file(
         let qualified_name = format_qualified(&fn_scope, impl_target.as_deref(), &f.name);
         let signature = extract_signature(src, &syntax, f.start, f.body.start);
         let return_type = super::scopes::declared_return_type(
-            &syntax, f.start, f.body.start, owner,
+            &syntax, f.start, f.body.start, owner, &shadowed,
         );
         let is_pub = signature.starts_with("pub");
         let end_line = syntax
@@ -148,7 +193,6 @@ fn index_file(
 
     FileData {
         file: file.to_owned(),
-        module_path,
         src: src.to_owned(),
         syntax,
         imports: scopes.imports,

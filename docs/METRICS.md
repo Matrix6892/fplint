@@ -1,6 +1,6 @@
 # Measuring the cost of a correct Rust change
 
-## Call graph coverage in the 0.8 PR 1 candidate
+## Call graph coverage for 0.8.0
 
 Run the candidate's `fplint graph src --format json` from each project root.
 The denominator is the number of functions indexed under `src`. A function
@@ -10,7 +10,15 @@ match the CLI, which truncates to one decimal place.
 | Source tree | Functions | Any unresolved call (JSON) | High-signal unresolved call (compact) |
 | --- | ---: | ---: | ---: |
 | fplint, PR 1 based on `deca1db` | 530 | 474 (89.4%) | 127 (23.9%) |
+| fplint, PR 2 (`37f97f8`) | 625 | 557 (89.1%) | 160 (25.6%) |
+| fplint, 0.8.0 | 624 | 555 (88.9%) | 155 (24.8%) |
 | rust-csv, `05612e87e6e92910d40d7214b70952b8434fef9b` | 404 | 216 (53.4%) | 97 (24.0%) |
+
+Compare the raw counts in `with_surfaced_unresolved / total` against the
+release ceilings of 25% for fplint and 30% for rust-csv. For example, on
+0.8.0 the graph follows `cargo.compile_targets(...)?` in
+`compile_candidate_snapshot` to the project type `TimedOutput` and resolves
+its `success` and `failure_summary` methods. The low-signal name list is unchanged.
 
 On that rust-csv revision, `fplint context src/writer.rs:1084` identifies
 `self.wtr.as_mut().unwrap().flush()?` as unresolved and counts two folded

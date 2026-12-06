@@ -202,6 +202,12 @@ pub struct TypeDef {
     pub module_path: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ReturnType {
+    Nominal(String),
+    ResultOk(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct FnNode {
     pub id: usize,
@@ -211,7 +217,7 @@ pub struct FnNode {
     pub name: String,
     pub qualified_name: String,
     pub signature: String,
-    return_type: Option<String>,
+    return_type: Option<ReturnType>,
     pub line: usize,
     pub end_line: usize,
     pub is_pub: bool,

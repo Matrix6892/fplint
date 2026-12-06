@@ -1,63 +1,66 @@
-# Fplint (`0.7.0`) · Transformer-Native Rust
+# fplint 0.8.0
 
-> Programming languages were built for human minds. Transformers attend across finite context windows and generate token by token. Fplint shapes Rust codebases so attention is spent on local invariants instead of hidden state, cross-file side effects, and noisy compiler dumps. Part of the [**Quiet Latch**](https://github.com/Matrix6892/quiet-latch) suite.
+Would this regression test have caught the bug? Run `fplint review HEAD` in a Rust Git repository. It shows the changed functions, known callers, test edits, and what happens when the changed tests run against the base revision. No project configuration is required.
 
-Fplint gives a Rust coding agent a compact repair signal (~160-token budget) after every edit, builds a zero-dependency **cross-file semantic call & effect graph** (`fplint graph` + enriched `fplint context`), catches **transitive impurity leaks** (`pure-transitive-effect`), seals public signatures against silent API drift, and verifies tests with cross-platform counterfactual Mutant Schemata on real multi-dependency workspaces. Zero runtime dependencies (`[dependencies]` is empty) — builds in seconds and runs completely offline on Linux, macOS, and Windows.
+## Two green patches
 
-> **Independent Benchmarks & Feedback Welcomed:** Fplint is designed to deliver lower context usage, fewer agent mistakes, and higher Rust code quality. Independent benchmarks, third-party checks, and candid feedback are warmly welcomed.
+A discount starts at 10 items. Both patches change `qty > 10` to `qty >= 10`. Patch A tests 12 items. Patch B tests 10. Both pass `cargo test` on the candidate.
 
-## Run in a Cargo project
+From a clone of this repository, run the demo with Python 3, Cargo and Git:
+
+```sh
+python3 eval/demo/run.py
+```
+
+The script builds this checkout, creates a temporary repository and checks both patches against the same commit. On Windows, `py -3 eval/demo/run.py` runs the same script.
+
+```text
+Patch A | qty=12 | cargo test: passed | unchanged-behavior | 2/2 | --require-regression: exit 1
+Patch B | qty=10 | cargo test: passed | confirmed-regression (assertion) | 2/2 | --require-regression: exit 0
+  tests/boundary.rs:3:5  assert!(discount::eligible(10));
+```
+
+The old implementation accepted 12. Only the test at 10 fails on the base and passes on the candidate in both runs. Ordinary review exits 0 for either patch. Use `--require-regression` for fixes where CI should require that evidence.
+
+## Review your own change
+
+Install from this checkout with `cargo install --path . --locked`. Then run one of these commands in the repository you want to review:
+
+```sh
+fplint review HEAD                              # working tree against HEAD
+fplint review HEAD --staged                     # index against HEAD
+fplint review main..fix                         # two committed revisions
+fplint review --merge-base main --format json   # branch CI, from the common ancestor
+```
+
+Review records the base SHA and overlays the candidate's test code and declared test inputs onto that revision. If a fixture lives outside the test tree, declare it with `--test-input PATH`. The report lists what was overlaid. A confirmed result links a test to a difference between revisions. Use the reported assertion or production panic location to inspect the cause.
+
+A test that passes on both snapshots yields `unchanged-behavior`, a normal result for a refactor. A base build failure or ambiguous fixture can yield `inconclusive`. Diverging observed results can yield `flaky`. Exit 0 means the review completed without a blocking finding, 1 means a policy or candidate failure, and 2 means review could not complete. Test-edit policies such as `--block-test-edit deleted` are optional.
+
+## Explore the code
+
+```sh
+fplint map src
+fplint graph SYMBOL --full
+fplint context src/lib.rs:42
+```
+
+The graph indexes source-level calls. `NO-DETECTED-IO` describes the effects the graph could observe. `UNKNOWN` identifies an unresolved call, which can coexist with a known effect. Compact output folds low-signal unresolved names into a count. JSON retains the calls and their locations. A `[PURE-DIR heuristic]` label in the map describes directory policy.
+
+## Optional project checks
 
 ```sh
 rustup component add clippy
-cargo install --path .
-cd /path/to/your/project
-fplint init                        # install project configuration
-fplint doctor                      # inspect toolchain and Clippy policy
-fplint map src                     # 8x+ compressed project skeleton (~20ms)
-fplint graph                       # cross-file call & effect graph + leak report
-fplint graph SYMBOL                # callers, callees, effect trace, tests for a symbol
-fplint context src/lib.rs:42       # budgeted semantic packet (contract, effects, callers, callees, types, tests)
-fplint --no-clippy src/domain.rs   # fast loop for an edited file
-fplint check                       # full check; bare fplint is equivalent
-fplint check --format json         # machine-readable report
-fplint check --telemetry run.jsonl
-fplint stats run.jsonl
-fplint seal                        # record public signatures
-fplint seal --check                # check for drift
-fplint seal --reopen NAME --reason "why the contract changed"
-fplint obligations --format json   # list unfinished bodies
-fplint verify                      # verification gate
-fplint verify --counterfactual --mutate --jobs 2 --base HEAD
-cargo test
+fplint init                       # install fplint.toml and clippy.toml
+fplint --no-clippy src/domain.rs   # fast source check; coverage is partial
+fplint check                      # full check with Clippy
+fplint doctor                     # inspect policy and toolchain
 ```
 
-Signature indexing and repair packets run automatically on supported compiler diagnostics. Exit `0` means the requested checks completed without blocking findings, `1` reports a code or policy failure, and `2` means analysis could not complete (never faked as green).
+To report long iterator chains, choose `--profile strict` or set `long-chain = "advice"` or `"error"` under `[rules]` in `fplint.toml`.
 
-## Seven Principles (`P1–P7`)
-
-| Decision | Evidence in a repair |
-| --- | --- |
-| P1 · Contract | A location and obligation for each unfinished body (`todo!`, `unimplemented!`). |
-| P2 · Failure | A typed error path; Clippy checks `unwrap`, `expect`, panic, and discarded results. |
-| P3 · States | Exhaustive enum handling, cross-file `TryFrom` validated construction, and checked deserialization. |
-| P4 · Bounds | Granular numeric cast checks (`cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap`, `cast_lossless`) by default; total `as_conversions` in `--profile strict`. |
-| P5 · Ownership | Explicit shared-state owners (`disallowed-types`) and exact borrow-conflict coordinates; `struct-lifetime` pruned in `autoregressive` default and kept in `strict`. |
-| P6 · Effects | Alias-aware `pure-io` plus cross-file `pure-transitive-effect` propagation across call graphs (`domain`/`core` cannot hide I/O behind helper wrappers). |
-| P7 · Stages | Local boundaries for long iterator chains (`long-chain`, excluding pure `Option`/`Result` monadic pipelines) and oversized functions. |
-
-[fplint.toml](fplint.toml) selects the `autoregressive` profile, `domain` and `core` purity directories, expanded `forbidden_io_crates`, a four-adapter limit, and a 160-token packet budget. [clippy.toml](clippy.toml) gives actionable reasons for disallowed types and methods. Shell adapters and setup instructions are available for [Codex, T3 Code, and Claude Code](hooks/codex-hook.md) and [Cursor](hooks/cursor-rules.md).
-
-## Measure a change
-
-```sh
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-cargo build --release --locked
-python3 eval/run_bench.py --bin-a /path/to/fplint-v0.1 --bin-b target/release/fplint
-```
-
-See [eval/manifest.json](eval/manifest.json), [docs/METRICS.md](docs/METRICS.md), and [docs/MANIFESTO.md](docs/MANIFESTO.md) for the evaluation protocol, denominators, and invariants.
+For teams tracking public signature drift, `fplint seal` records signatures and `fplint seal --check` checks them. `fplint obligations` finds unfinished bodies. For mutation evidence, run `fplint verify --counterfactual --mutate`. Measurements and reproduction commands are in [METRICS.md](docs/METRICS.md).
 
 ## License
 
-Source-available under the [**Quiet Latch Source-Available Non-Commercial License (No Code Reuse)**](LICENSE). Free to read, compile, and run locally for non-commercial use; no code reuse or redistribution; commercial use requires a paid commercial license.
+Source-available under the [Quiet Latch Source-Available Non-Commercial License (No Code Reuse)](LICENSE). Free to read, compile, and run locally for non-commercial use. Code reuse and redistribution are prohibited. Commercial use requires a paid commercial license.

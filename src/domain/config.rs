@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 pub const CLIPPY_TOML_TEMPLATE: &str = include_str!("../../clippy.toml");
 pub const CONFIG_TEMPLATE: &str = r#"profile = "autoregressive"
-exclude = ["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]
+exclude = []
 pure_dirs = ["domain", "core"]
 pure_crates = ["domain", "core"]
 forbidden_io_crates = ["tokio", "reqwest", "hyper", "ureq", "sqlx", "rusqlite", "diesel", "rand", "getrandom", "quinn", "mio", "socket2", "async_std", "smol", "axum", "tempfile", "fastrand"]
@@ -72,7 +72,7 @@ impl Settings {
         ];
         Self {
             profile: Profile::Autoregressive,
-            exclude: names(&["eval/corpus", "eval/blind_corpus", "eval/ab_suite"]),
+            exclude: Vec::new(),
             pure: PureConfig {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),
@@ -127,10 +127,7 @@ impl Settings {
         findings.retain_mut(|f| match self.rules.get(&f.rule) {
             _ if matches!(f.rule.as_str(), "syntax-error" | "survived-mutant" | "failed-to-fail-on-base") => true,
             None if self.profile == Profile::Autoregressive && f.rule == "struct-lifetime" => false,
-            None if self.profile == Profile::Autoregressive && f.rule == "long-chain" => {
-                f.severity = Severity::Advice;
-                true
-            }
+            None if f.rule == "long-chain" => self.profile == Profile::Strict,
             None => true,
             Some(None) => false,
             Some(Some(level)) => {
