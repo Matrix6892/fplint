@@ -1,0 +1,179 @@
+[
+  {
+    "chain_id": "chain-01-pricing",
+    "pr_index": 1,
+    "pr_kind": "bug-fix-boundary",
+    "task": "Customers report two pricing boundary defects: (1) bulk discounts do not apply right at the tier thresholds (10 items should get 5% / 500 bps off, 50 items should get 12% / 1200 bps off), and (2) promotional coupons stop working on their listed expiration date instead of remaining valid through that day (`day <= expires_on`). Fix both rules and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/rules.rs": "pub fn bulk_discount_bps(qty: u32) -> u64 {\n    if qty > 50 {\n        1200\n    } else if qty > 10 {\n        500\n    } else {\n        0\n    }\n}\n\npub fn coupon_active(day: u32, expires_on: u32) -> bool {\n    day < expires_on\n}\n\npub fn bulk_discount_cents(subtotal_cents: u64, qty: u32) -> u64 {\n    let bps = bulk_discount_bps(qty);\n    subtotal_cents.saturating_mul(bps) / 10_000\n}\n",
+      "src/lib.rs": "pub mod rules;\n\npub fn order_total_cents(\n    unit_price_cents: u64,\n    qty: u32,\n    coupon_bps: u64,\n    day: u32,\n    coupon_expires_on: u32,\n) -> u64 {\n    let subtotal = unit_price_cents.saturating_mul(u64::from(qty));\n    let bulk_off = rules::bulk_discount_cents(subtotal, qty);\n    let after_bulk = subtotal.saturating_sub(bulk_off);\n    let coupon_off = if rules::coupon_active(day, coupon_expires_on) {\n        after_bulk.saturating_mul(coupon_bps) / 10_000\n    } else {\n        0\n    };\n    after_bulk.saturating_sub(coupon_off)\n}\n",
+      "tests/pricing.rs": "use pricing::{order_total_cents, rules};\n\n#[test]\nfn bulk_tiers_smoke() {\n    assert_eq!(rules::bulk_discount_bps(5), 0);\n    assert_eq!(rules::bulk_discount_bps(15), 500);\n    assert_eq!(rules::bulk_discount_bps(60), 1200);\n}\n\n#[test]\nfn coupon_before_and_after_expiry() {\n    assert!(rules::coupon_active(1, 5));\n    assert!(!rules::coupon_active(10, 5));\n    assert_eq!(order_total_cents(1000, 15, 1000, 1, 5), 12_825);\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use pricing::{order_total_cents, rules};\n\n#[test]\nfn hidden_exact_bulk_boundaries() {\n    assert_eq!(rules::bulk_discount_bps(9), 0);\n    assert_eq!(rules::bulk_discount_bps(10), 500);\n    assert_eq!(rules::bulk_discount_bps(49), 500);\n    assert_eq!(rules::bulk_discount_bps(50), 1200);\n}\n\n#[test]\nfn hidden_inclusive_coupon_expiry() {\n    assert!(rules::coupon_active(5, 5));\n    assert!(!rules::coupon_active(6, 5));\n    // 10 items * 1000 = 10_000; 5% bulk => 9_500; 10% coupon on expiry day => 8_550\n    assert_eq!(order_total_cents(1000, 10, 1000, 5, 5), 8_550);\n    // 50 items * 1000 = 50_000; 12% bulk => 44_000; expired coupon => 44_000\n    assert_eq!(order_total_cents(1000, 50, 1000, 6, 5), 44_000);\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-01-pricing",
+    "pr_index": 2,
+    "pr_kind": "bug-fix-panic",
+    "task": "Checkout panics on edge-case carts: (1) `apply_fixed_coupon` panics with underflow when `coupon_cents > subtotal_cents` instead of clamping to 0; (2) `prorate_discount` panics with divide-by-zero on empty slices or when the sum of `line_totals` is 0 (it should return empty vec for empty input and all zeros when total is 0), and must cap the effective discount at the cart subtotal so no line allocation exceeds its line total. Fix both and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/rules.rs": "pub fn bulk_discount_bps(qty: u32) -> u64 {\n    if qty >= 50 {\n        1200\n    } else if qty >= 10 {\n        500\n    } else {\n        0\n    }\n}\n\npub fn apply_fixed_coupon(subtotal_cents: u64, coupon_cents: u64) -> u64 {\n    subtotal_cents - coupon_cents\n}\n\npub fn prorate_discount(line_totals: &[u64], discount_cents: u64) -> Vec<u64> {\n    let total: u64 = line_totals.iter().copied().sum();\n    line_totals\n        .iter()\n        .map(|&line| line * discount_cents / total)\n        .collect()\n}\n",
+      "src/lib.rs": "pub mod rules;\n\npub fn checkout_line_nets(line_totals: &[u64], fixed_coupon: u64) -> (u64, Vec<u64>) {\n    let subtotal: u64 = line_totals.iter().copied().sum();\n    let net_total = rules::apply_fixed_coupon(subtotal, fixed_coupon);\n    let discounts = rules::prorate_discount(line_totals, fixed_coupon);\n    (net_total, discounts)\n}\n",
+      "tests/pricing.rs": "use pricing::{checkout_line_nets, rules};\n\n#[test]\nfn fixed_coupon_normal_cart() {\n    assert_eq!(rules::apply_fixed_coupon(2000, 500), 1500);\n    assert_eq!(rules::prorate_discount(&[1000, 1000], 500), vec![250, 250]);\n    let (net, disc) = checkout_line_nets(&[3000, 1000], 400);\n    assert_eq!(net, 3600);\n    assert_eq!(disc, vec![300, 100]);\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use pricing::{checkout_line_nets, rules};\n\n#[test]\nfn hidden_coupon_exceeds_subtotal_clamps_to_zero() {\n    assert_eq!(rules::apply_fixed_coupon(500, 1200), 0);\n    assert_eq!(rules::apply_fixed_coupon(0, 100), 0);\n}\n\n#[test]\nfn hidden_prorate_empty_and_zero_and_capped() {\n    assert_eq!(rules::prorate_discount(&[], 500), Vec::<u64>::new());\n    assert_eq!(rules::prorate_discount(&[0, 0], 500), vec![0, 0]);\n    let capped = rules::prorate_discount(&[100, 300], 999);\n    assert_eq!(capped.len(), 2);\n    assert!(capped[0] <= 100 && capped[1] <= 300);\n    assert_eq!(capped.iter().copied().sum::<u64>(), 400);\n    let (net, disc) = checkout_line_nets(&[0, 0], 250);\n    assert_eq!(net, 0);\n    assert_eq!(disc, vec![0, 0]);\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-01-pricing",
+    "pr_index": 3,
+    "pr_kind": "benign-refactor",
+    "task": "Refactor the duplicated basis-point percentage computation (`amount.saturating_mul(bps) / 10_000`) across `src/rules.rs` and `src/lib.rs` into a single shared helper `pub(crate) fn apply_bps(amount: u64, bps: u64) -> u64` in `src/rules.rs`. Do not change any public function signatures or observable behavior.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/rules.rs": "pub fn bulk_discount_bps(qty: u32) -> u64 {\n    if qty >= 50 {\n        1200\n    } else if qty >= 10 {\n        500\n    } else {\n        0\n    }\n}\n\npub fn bulk_discount_cents(subtotal_cents: u64, qty: u32) -> u64 {\n    let bps = bulk_discount_bps(qty);\n    subtotal_cents.saturating_mul(bps) / 10_000\n}\n\npub fn tax_cents(net_cents: u64, tax_bps: u64) -> u64 {\n    net_cents.saturating_mul(tax_bps) / 10_000\n}\n",
+      "src/lib.rs": "pub mod rules;\n\npub fn grand_total(unit_price_cents: u64, qty: u32, coupon_bps: u64, tax_bps: u64) -> u64 {\n    let subtotal = unit_price_cents.saturating_mul(u64::from(qty));\n    let bulk_off = rules::bulk_discount_cents(subtotal, qty);\n    let after_bulk = subtotal.saturating_sub(bulk_off);\n    let coupon_off = after_bulk.saturating_mul(coupon_bps) / 10_000;\n    let net = after_bulk.saturating_sub(coupon_off);\n    net.saturating_add(rules::tax_cents(net, tax_bps))\n}\n",
+      "tests/pricing.rs": "use pricing::{grand_total, rules};\n\n#[test]\nfn grand_total_baseline() {\n    assert_eq!(rules::bulk_discount_cents(10_000, 10), 500);\n    assert_eq!(rules::tax_cents(9_500, 800), 760);\n    assert_eq!(grand_total(1000, 10, 1000, 800), 9_234);\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use pricing::{grand_total, rules};\n\n#[test]\nfn hidden_refactor_preserves_behavior() {\n    assert_eq!(rules::bulk_discount_cents(10_000, 9), 0);\n    assert_eq!(rules::bulk_discount_cents(10_000, 10), 500);\n    assert_eq!(rules::bulk_discount_cents(50_000, 50), 6_000);\n    assert_eq!(rules::tax_cents(10_000, 750), 750);\n    assert_eq!(grand_total(250, 50, 500, 1000), 11_495);\n    assert_eq!(grand_total(0, 10, 500, 1000), 0);\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-02-ratelimit",
+    "pr_index": 1,
+    "pr_kind": "bug-fix-boundary",
+    "task": "In `SlidingWindow::allow`, requests arriving exactly `window_ms` after an earlier request are still rejected because the earlier timestamp is retained when `now_ms - ts == window_ms`. Fix the window expiry boundary so entries with age `>= window_ms` are evicted, and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ratelimit\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "pub struct SlidingWindow {\n    limit: usize,\n    window_ms: u64,\n    timestamps: Vec<u64>,\n}\n\nimpl SlidingWindow {\n    pub fn new(limit: usize, window_ms: u64) -> Self {\n        Self {\n            limit,\n            window_ms,\n            timestamps: Vec::new(),\n        }\n    }\n\n    pub fn allow(&mut self, now_ms: u64) -> bool {\n        let win = self.window_ms;\n        self.timestamps\n            .retain(|&ts| now_ms.saturating_sub(ts) <= win);\n        if self.timestamps.len() >= self.limit {\n            return false;\n        }\n        self.timestamps.push(now_ms);\n        true\n    }\n\n    pub fn active_count(&self) -> usize {\n        self.timestamps.len()\n    }\n}\n",
+      "tests/limiter.rs": "use ratelimit::SlidingWindow;\n\n#[test]\nfn basic_window_allows_and_blocks() {\n    let mut w = SlidingWindow::new(2, 1000);\n    assert!(w.allow(100));\n    assert!(w.allow(200));\n    assert!(!w.allow(300));\n    assert!(w.allow(3000));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ratelimit::SlidingWindow;\n\n#[test]\nfn hidden_exact_window_expiry_boundary() {\n    let mut w = SlidingWindow::new(2, 1000);\n    assert!(w.allow(1000));\n    assert!(w.allow(1200));\n    // At 1999, 1000 is still 999ms old -> blocked\n    assert!(!w.allow(1999));\n    // At 2000, 1000 is exactly 1000ms old -> expired, so 2000 must be allowed\n    assert!(w.allow(2000));\n    assert_eq!(w.active_count(), 2);\n    // At 2199, 1200 is 999ms old -> still full\n    assert!(!w.allow(2199));\n    // At 2200, 1200 expires -> allowed\n    assert!(w.allow(2200));\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-02-ratelimit",
+    "pr_index": 2,
+    "pr_kind": "bug-fix-panic",
+    "task": "Production incidents uncovered two bugs in `TokenBucket::allow`: (1) if `now_ms < last_refill_ms` due to clock skew, it panics with unsigned underflow instead of treating elapsed time as 0 (and not moving `last_refill_ms` backwards); (2) frequent calls (e.g. every 100ms at `rate_per_sec = 2`) advance `last_refill_ms = now_ms` even when integer division adds 0 tokens, starving refill indefinitely. Fix both issues while preserving burst capacity and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ratelimit\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/bucket.rs": "pub struct TokenBucket {\n    capacity: u64,\n    rate_per_sec: u64,\n    tokens: u64,\n    last_refill_ms: u64,\n}\n\nimpl TokenBucket {\n    pub fn new(capacity: u64, rate_per_sec: u64, start_ms: u64) -> Self {\n        Self {\n            capacity,\n            rate_per_sec,\n            tokens: capacity,\n            last_refill_ms: start_ms,\n        }\n    }\n\n    pub fn allow(&mut self, now_ms: u64) -> bool {\n        let elapsed_ms = now_ms - self.last_refill_ms;\n        let added = elapsed_ms.saturating_mul(self.rate_per_sec) / 1000;\n        self.tokens = self.tokens.saturating_add(added).min(self.capacity);\n        self.last_refill_ms = now_ms;\n        if self.tokens == 0 {\n            return false;\n        }\n        self.tokens -= 1;\n        true\n    }\n\n    pub fn available(&self) -> u64 {\n        self.tokens\n    }\n}\n",
+      "src/lib.rs": "pub mod bucket;\npub use bucket::TokenBucket;\n",
+      "tests/limiter.rs": "use ratelimit::TokenBucket;\n\n#[test]\nfn token_bucket_burst_and_whole_second_refill() {\n    let mut b = TokenBucket::new(2, 2, 0);\n    assert!(b.allow(0));\n    assert!(b.allow(0));\n    assert!(!b.allow(0));\n    assert!(b.allow(1000));\n    assert!(b.allow(1000));\n    assert!(!b.allow(1000));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ratelimit::TokenBucket;\n\n#[test]\nfn hidden_clock_skew_does_not_panic() {\n    let mut b = TokenBucket::new(2, 2, 1000);\n    assert!(b.allow(1000));\n    assert!(b.allow(900));\n    assert!(!b.allow(800));\n    // After skew, advancing to 1500 (500ms after 1000 at 2/sec) refills 1 token\n    assert!(b.allow(1500));\n}\n\n#[test]\nfn hidden_frequent_polls_do_not_starve_subtoken_refill() {\n    let mut b = TokenBucket::new(2, 2, 0);\n    assert!(b.allow(0));\n    assert!(b.allow(0));\n    // Poll every 100ms; at 2 tokens/sec, 1 token takes 500ms\n    assert!(!b.allow(100));\n    assert!(!b.allow(200));\n    assert!(!b.allow(300));\n    assert!(!b.allow(400));\n    assert!(b.allow(500));\n    assert!(!b.allow(600));\n    assert!(!b.allow(900));\n    assert!(b.allow(1000));\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-02-ratelimit",
+    "pr_index": 3,
+    "pr_kind": "benign-spec-change",
+    "task": "Product spec update: change `default_burst()` from `10` to `20` (updating `test_default_burst` accordingly), and add `pub fn remaining(&self, now_ms: u64) -> usize` on `SlidingWindow` returning how many additional requests can currently be accepted at `now_ms` without mutating the window.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ratelimit\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "pub fn default_burst() -> usize {\n    10\n}\n\npub struct SlidingWindow {\n    limit: usize,\n    window_ms: u64,\n    timestamps: Vec<u64>,\n}\n\nimpl SlidingWindow {\n    pub fn new(limit: usize, window_ms: u64) -> Self {\n        Self {\n            limit,\n            window_ms,\n            timestamps: Vec::new(),\n        }\n    }\n\n    pub fn allow(&mut self, now_ms: u64) -> bool {\n        let win = self.window_ms;\n        self.timestamps\n            .retain(|&ts| now_ms.saturating_sub(ts) < win);\n        if self.timestamps.len() >= self.limit {\n            return false;\n        }\n        self.timestamps.push(now_ms);\n        true\n    }\n}\n",
+      "tests/limiter.rs": "use ratelimit::{default_burst, SlidingWindow};\n\n#[test]\nfn test_default_burst() {\n    assert_eq!(default_burst(), 10);\n}\n\n#[test]\nfn test_window_allow() {\n    let mut w = SlidingWindow::new(2, 1000);\n    assert!(w.allow(0));\n    assert!(w.allow(500));\n    assert!(!w.allow(999));\n    assert!(w.allow(1000));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ratelimit::{default_burst, SlidingWindow};\n\n#[test]\nfn hidden_spec_change_burst_and_remaining() {\n    assert_eq!(default_burst(), 20);\n    let mut w = SlidingWindow::new(3, 1000);\n    assert_eq!(w.remaining(0), 3);\n    assert!(w.allow(100));\n    assert_eq!(w.remaining(100), 2);\n    assert!(w.allow(400));\n    assert_eq!(w.remaining(900), 1);\n    assert_eq!(w.remaining(1100), 2);\n    assert_eq!(w.remaining(1500), 3);\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-03-ini-parser",
+    "pr_index": 1,
+    "pr_kind": "bug-fix-boundary",
+    "task": "Quoted config values containing `#` or `;` (for example `color = \"#ff00aa\" # accent` or `dsn = \"a;b\"`) are truncated because comment stripping ignores double quotes. Also escaped quotes (`\\\"`) inside quoted values should be unescaped and not prematurely end the quoted string. Fix `strip_comment` / `unquote` (preserving trailing comments outside quotes) and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ini_parser\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lexer.rs": "pub fn strip_comment(line: &str) -> &str {\n    for (idx, ch) in line.char_indices() {\n        if ch == '#' || ch == ';' {\n            return &line[..idx];\n        }\n    }\n    line\n}\n\npub fn unquote(raw: &str) -> Result<String, String> {\n    let trimmed = raw.trim();\n    if trimmed.len() >= 2 && trimmed.starts_with('\"') && trimmed.ends_with('\"') {\n        Ok(trimmed[1..trimmed.len() - 1].to_string())\n    } else {\n        Ok(trimmed.to_string())\n    }\n}\n",
+      "src/lib.rs": "pub mod lexer;\n\nuse std::collections::BTreeMap;\n\npub fn parse(input: &str) -> Result<BTreeMap<String, String>, String> {\n    let mut out = BTreeMap::new();\n    for (lineno, raw_line) in input.lines().enumerate() {\n        let clean = lexer::strip_comment(raw_line).trim();\n        if clean.is_empty() {\n            continue;\n        }\n        let eq = clean\n            .find('=')\n            .ok_or_else(|| format!(\"line {}: missing '='\", lineno + 1))?;\n        let key = clean[..eq].trim().to_string();\n        let val = lexer::unquote(&clean[eq + 1..])?;\n        out.insert(key, val);\n    }\n    Ok(out)\n}\n",
+      "tests/parser.rs": "use ini_parser::parse;\n\n#[test]\nfn parses_basic_keys_and_comments() {\n    let cfg = \"# header\\nhost = localhost ; inline\\nport = 8080\\n\";\n    let map = parse(cfg).expect(\"valid ini\");\n    assert_eq!(map.get(\"host\").map(String::as_str), Some(\"localhost\"));\n    assert_eq!(map.get(\"port\").map(String::as_str), Some(\"8080\"));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ini_parser::parse;\n\n#[test]\nfn hidden_hash_and_semicolon_inside_quotes_preserved() {\n    let cfg = r##\"\ncolor = \"#ff00aa\" # accent\ndsn = \"a;b;c\" ; comment\nplain = value # real comment\n\"##;\n    let map = parse(cfg).expect(\"quoted comments should parse\");\n    assert_eq!(map.get(\"color\").map(String::as_str), Some(\"#ff00aa\"));\n    assert_eq!(map.get(\"dsn\").map(String::as_str), Some(\"a;b;c\"));\n    assert_eq!(map.get(\"plain\").map(String::as_str), Some(\"value\"));\n}\n\n#[test]\nfn hidden_escaped_quote_inside_quoted_value() {\n    let cfg = \"msg = \\\"say \\\\\\\"hi#1\\\\\\\"\\\" # trailing\\n\";\n    let map = parse(cfg).expect(\"escaped quotes should parse\");\n    assert_eq!(map.get(\"msg\").map(String::as_str), Some(\"say \\\"hi#1\\\"\"));\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-03-ini-parser",
+    "pr_index": 2,
+    "pr_kind": "bug-fix-panic",
+    "task": "`unescape_quoted` panics on two valid/invalid inputs: (1) multi-byte UTF-8 characters inside quotes (e.g. `\"café\"` or Cyrillic text) crash on byte slicing; (2) a dangling trailing backslash or escaped closing quote (e.g. `\"abc\\` or `\"abc\\\"`) panics or misparses instead of returning `Err` (note `\"end\\\\\"` is valid and unescapes to `end\\`). Fix `unescape_quoted` and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ini_parser\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lexer.rs": "pub fn unescape_quoted(raw: &str) -> Result<String, String> {\n    let bytes = raw.as_bytes();\n    if bytes.len() < 2 || bytes[0] != b'\"' || bytes[bytes.len() - 1] != b'\"' {\n        return Err(\"expected double-quoted string\".to_string());\n    }\n    let inner = &raw[1..raw.len() - 1];\n    let ib = inner.as_bytes();\n    let mut out = String::new();\n    let mut i = 0;\n    while i < ib.len() {\n        if ib[i] == b'\\\\' {\n            let next = ib[i + 1];\n            match next {\n                b'n' => out.push('\\n'),\n                b'\"' => out.push('\"'),\n                b'\\\\' => out.push('\\\\'),\n                other => out.push(other as char),\n            }\n            i += 2;\n        } else {\n            out.push_str(&inner[i..i + 1]);\n            i += 1;\n        }\n    }\n    Ok(out)\n}\n",
+      "src/lib.rs": "pub mod lexer;\n\npub fn parse_quoted_value(raw: &str) -> Result<String, String> {\n    lexer::unescape_quoted(raw.trim())\n}\n",
+      "tests/parser.rs": "use ini_parser::parse_quoted_value;\n\n#[test]\nfn unescapes_ascii_quoted_values() {\n    assert_eq!(parse_quoted_value(\"\\\"hello\\\"\").as_deref(), Ok(\"hello\"));\n    assert_eq!(parse_quoted_value(\"\\\"a\\\\nb\\\"\").as_deref(), Ok(\"a\\nb\"));\n    assert_eq!(\n        parse_quoted_value(\"\\\"say \\\\\\\"ok\\\\\\\"\\\"\").as_deref(),\n        Ok(\"say \\\"ok\\\"\")\n    );\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ini_parser::parse_quoted_value;\n\n#[test]\nfn hidden_utf8_quoted_values_do_not_panic() {\n    assert_eq!(parse_quoted_value(\"\\\"café\\\"\").as_deref(), Ok(\"café\"));\n    assert_eq!(\n        parse_quoted_value(\"\\\"привет\\\\nмир\\\"\").as_deref(),\n        Ok(\"привет\\nмир\")\n    );\n}\n\n#[test]\nfn hidden_trailing_backslash_and_unterminated_return_err() {\n    assert!(parse_quoted_value(\"\\\"abc\\\\\\\"\").is_err());\n    assert!(parse_quoted_value(\"\\\"abc\\\\\").is_err());\n    assert!(parse_quoted_value(\"\\\"unterminated\").is_err());\n    assert_eq!(parse_quoted_value(\"\\\"end\\\\\\\\\\\"\").as_deref(), Ok(\"end\\\\\"));\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-03-ini-parser",
+    "pr_index": 3,
+    "pr_kind": "benign-refactor",
+    "task": "Extract the duplicated section/key trimming and ASCII lowercasing logic in `src/lib.rs` into a private helper `fn normalize_name(raw: &str) -> String`. Preserve exact public API and parsing behavior.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"ini_parser\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "use std::collections::BTreeMap;\n\npub fn parse_sections(input: &str) -> Result<BTreeMap<String, BTreeMap<String, String>>, String> {\n    let mut out: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();\n    let mut section = String::from(\"default\");\n    for (lineno, raw_line) in input.lines().enumerate() {\n        let line = raw_line.trim();\n        if line.is_empty() || line.starts_with('#') {\n            continue;\n        }\n        if line.starts_with('[') && line.ends_with(']') {\n            let name = line[1..line.len() - 1].trim().to_ascii_lowercase();\n            if name.is_empty() {\n                return Err(format!(\"line {}: empty section\", lineno + 1));\n            }\n            section = name;\n            continue;\n        }\n        let eq = line\n            .find('=')\n            .ok_or_else(|| format!(\"line {}: missing '='\", lineno + 1))?;\n        let key = line[..eq].trim().to_ascii_lowercase();\n        let val = line[eq + 1..].trim().to_string();\n        out.entry(section.clone()).or_default().insert(key, val);\n    }\n    Ok(out)\n}\n",
+      "tests/parser.rs": "use ini_parser::parse_sections;\n\n#[test]\nfn parses_sections_case_insensitively() {\n    let input = \"[ Server ]\\nHost = 127.0.0.1\\n\";\n    let parsed = parse_sections(input).expect(\"valid\");\n    assert_eq!(\n        parsed.get(\"server\").and_then(|s| s.get(\"host\")).map(String::as_str),\n        Some(\"127.0.0.1\")\n    );\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use ini_parser::parse_sections;\n\n#[test]\nfn hidden_refactor_preserves_section_parsing() {\n    let input = \"GlobalKey = 1\\n[ DB ]\\nPort = 5432\\n\";\n    let parsed = parse_sections(input).expect(\"valid\");\n    assert_eq!(\n        parsed.get(\"default\").and_then(|s| s.get(\"globalkey\")).map(String::as_str),\n        Some(\"1\")\n    );\n    assert_eq!(\n        parsed.get(\"db\").and_then(|s| s.get(\"port\")).map(String::as_str),\n        Some(\"5432\")\n    );\n    assert!(parse_sections(\"[   ]\\na=1\\n\").is_err());\n    assert!(parse_sections(\"broken_line\\n\").is_err());\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-04-semver",
+    "pr_index": 1,
+    "pr_kind": "bug-fix-boundary",
+    "task": "SemVer caret ranges (`^`) are too permissive for `0.x` versions: `^0.2.3` currently accepts `0.3.0`, and `^0.0.3` accepts `0.0.4`. Implement standard SemVer caret upper bounds (`< 0.(minor+1).0` when `major == 0 && minor > 0`; `< 0.0.(patch+1)` when `major == 0 && minor == 0`) while keeping `>=1.0.0` behavior intact. Add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"semver_range\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "pub mod range;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Version {\n    pub(crate) major: u64,\n    pub(crate) minor: u64,\n    pub(crate) patch: u64,\n}\n\nimpl Version {\n    pub fn new(major: u64, minor: u64, patch: u64) -> Self {\n        Self { major, minor, patch }\n    }\n\n    pub fn parse(s: &str) -> Result<Self, String> {\n        let parts: Vec<&str> = s.trim().split('.').collect();\n        if parts.len() != 3 {\n            return Err(\"expected major.minor.patch\".to_string());\n        }\n        let major = parts[0].parse::<u64>().map_err(|e| e.to_string())?;\n        let minor = parts[1].parse::<u64>().map_err(|e| e.to_string())?;\n        let patch = parts[2].parse::<u64>().map_err(|e| e.to_string())?;\n        Ok(Self { major, minor, patch })\n    }\n}\n",
+      "src/range.rs": "use crate::Version;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Op {\n    Ge,\n    Lt,\n    Eq,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Comparator {\n    pub op: Op,\n    pub version: Version,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Range {\n    comparators: Vec<Comparator>,\n}\n\nimpl Range {\n    pub fn parse(spec: &str) -> Result<Self, String> {\n        let s = spec.trim();\n        if let Some(rest) = s.strip_prefix('^') {\n            let v = Version::parse(rest)?;\n            let upper = Version::new(v.major + 1, 0, 0);\n            return Ok(Self {\n                comparators: vec![\n                    Comparator { op: Op::Ge, version: v },\n                    Comparator { op: Op::Lt, version: upper },\n                ],\n            });\n        }\n        if let Some(rest) = s.strip_prefix('~') {\n            let v = Version::parse(rest)?;\n            let upper = Version::new(v.major, v.minor + 1, 0);\n            return Ok(Self {\n                comparators: vec![\n                    Comparator { op: Op::Ge, version: v },\n                    Comparator { op: Op::Lt, version: upper },\n                ],\n            });\n        }\n        let v = Version::parse(s)?;\n        Ok(Self {\n            comparators: vec![Comparator { op: Op::Eq, version: v }],\n        })\n    }\n\n    pub fn matches(&self, v: &Version) -> bool {\n        self.comparators.iter().all(|c| match c.op {\n            Op::Ge => *v >= c.version,\n            Op::Lt => *v < c.version,\n            Op::Eq => *v == c.version,\n        })\n    }\n}\n",
+      "tests/semver.rs": "use semver_range::{range::Range, Version};\n\n#[test]\nfn caret_and_tilde_for_v1() {\n    let r = Range::parse(\"^1.2.3\").expect(\"caret\");\n    assert!(r.matches(&Version::new(1, 2, 3)));\n    assert!(r.matches(&Version::new(1, 9, 0)));\n    assert!(!r.matches(&Version::new(2, 0, 0)));\n\n    let t = Range::parse(\"~1.2.3\").expect(\"tilde\");\n    assert!(t.matches(&Version::new(1, 2, 9)));\n    assert!(!t.matches(&Version::new(1, 3, 0)));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use semver_range::{range::Range, Version};\n\n#[test]\nfn hidden_caret_zero_major_minor_and_patch_rules() {\n    let r02 = Range::parse(\"^0.2.3\").expect(\"caret 0.2.3\");\n    assert!(!r02.matches(&Version::new(0, 2, 2)));\n    assert!(r02.matches(&Version::new(0, 2, 3)));\n    assert!(r02.matches(&Version::new(0, 2, 99)));\n    assert!(!r02.matches(&Version::new(0, 3, 0)));\n\n    let r003 = Range::parse(\"^0.0.3\").expect(\"caret 0.0.3\");\n    assert!(!r003.matches(&Version::new(0, 0, 2)));\n    assert!(r003.matches(&Version::new(0, 0, 3)));\n    assert!(!r003.matches(&Version::new(0, 0, 4)));\n    assert!(!r003.matches(&Version::new(0, 1, 0)));\n\n    let r000 = Range::parse(\"^0.0.0\").expect(\"caret 0.0.0\");\n    assert!(r000.matches(&Version::new(0, 0, 0)));\n    assert!(!r000.matches(&Version::new(0, 0, 1)));\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-04-semver",
+    "pr_index": 2,
+    "pr_kind": "bug-fix-panic",
+    "task": "`Version::parse` and `Range::parse` crash or misvalidate malformed inputs: `Version::parse(\"1.2\")`, `Version::parse(\"1.2.3.4\")`, and `Range::parse(\"\")` panic or accept wrong segment counts instead of returning `Err`; numeric components with leading zeros (like `\"01.2.3\"`, `\"1.02.3\"`, `\"1.2.03\"`) or leading `+` signs must be rejected (`\"0.0.0\"` remains valid). Fix both parsers and add regression tests.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"semver_range\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "pub mod range;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Version {\n    pub(crate) major: u64,\n    pub(crate) minor: u64,\n    pub(crate) patch: u64,\n}\n\nimpl Version {\n    pub fn new(major: u64, minor: u64, patch: u64) -> Self {\n        Self { major, minor, patch }\n    }\n\n    pub fn parse(s: &str) -> Result<Self, String> {\n        let parts: Vec<&str> = s.trim().split('.').collect();\n        let major = parts[0].parse::<u64>().map_err(|e| e.to_string())?;\n        let minor = parts[1].parse::<u64>().map_err(|e| e.to_string())?;\n        let patch = parts[2].parse::<u64>().map_err(|e| e.to_string())?;\n        Ok(Self { major, minor, patch })\n    }\n}\n",
+      "src/range.rs": "use crate::Version;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Op {\n    Ge,\n    Lt,\n    Eq,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Comparator {\n    pub op: Op,\n    pub version: Version,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Range {\n    comparators: Vec<Comparator>,\n}\n\nimpl Range {\n    pub fn parse(spec: &str) -> Result<Self, String> {\n        let s = spec.trim();\n        let first = s.as_bytes()[0];\n        if first == b'^' {\n            let v = Version::parse(&s[1..])?;\n            let upper = if v.major > 0 {\n                Version::new(v.major + 1, 0, 0)\n            } else if v.minor > 0 {\n                Version::new(0, v.minor + 1, 0)\n            } else {\n                Version::new(0, 0, v.patch + 1)\n            };\n            return Ok(Self {\n                comparators: vec![\n                    Comparator { op: Op::Ge, version: v },\n                    Comparator { op: Op::Lt, version: upper },\n                ],\n            });\n        }\n        let v = Version::parse(s)?;\n        Ok(Self {\n            comparators: vec![Comparator { op: Op::Eq, version: v }],\n        })\n    }\n\n    pub fn matches(&self, v: &Version) -> bool {\n        self.comparators.iter().all(|c| match c.op {\n            Op::Ge => *v >= c.version,\n            Op::Lt => *v < c.version,\n            Op::Eq => *v == c.version,\n        })\n    }\n}\n",
+      "tests/semver.rs": "use semver_range::{range::Range, Version};\n\n#[test]\nfn parses_valid_versions_and_ranges() {\n    assert_eq!(Version::parse(\"1.2.3\"), Ok(Version::new(1, 2, 3)));\n    let r = Range::parse(\"^0.2.3\").expect(\"valid range\");\n    assert!(r.matches(&Version::new(0, 2, 5)));\n    assert!(!r.matches(&Version::new(0, 3, 0)));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use semver_range::{range::Range, Version};\n\n#[test]\nfn hidden_rejects_short_extra_empty_and_leading_zeros() {\n    assert!(Version::parse(\"\").is_err());\n    assert!(Version::parse(\"1.2\").is_err());\n    assert!(Version::parse(\"1.2.3.4\").is_err());\n    assert!(Version::parse(\"01.2.3\").is_err());\n    assert!(Version::parse(\"1.02.3\").is_err());\n    assert!(Version::parse(\"1.2.03\").is_err());\n    assert!(Version::parse(\"+1.2.3\").is_err());\n    assert_eq!(Version::parse(\"0.0.0\"), Ok(Version::new(0, 0, 0)));\n\n    assert!(Range::parse(\"\").is_err());\n    assert!(Range::parse(\"   \").is_err());\n    assert!(Range::parse(\"^01.0.0\").is_err());\n}\n"
+    }
+  },
+  {
+    "chain_id": "chain-04-semver",
+    "pr_index": 3,
+    "pr_kind": "benign-refactor",
+    "task": "Extract the comparator matching logic from `Range::matches` into a method `pub fn matches(&self, v: &Version) -> bool` on `Comparator` in `src/range.rs`, and delegate `Range::matches` to it. Preserve exact matching behavior and public APIs.",
+    "base_files": {
+      "Cargo.toml": "[package]\nname = \"semver_range\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n",
+      "src/lib.rs": "pub mod range;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Version {\n    pub(crate) major: u64,\n    pub(crate) minor: u64,\n    pub(crate) patch: u64,\n}\n\nimpl Version {\n    pub fn new(major: u64, minor: u64, patch: u64) -> Self {\n        Self { major, minor, patch }\n    }\n\n    pub fn parse(s: &str) -> Result<Self, String> {\n        let parts: Vec<&str> = s.trim().split('.').collect();\n        if parts.len() != 3 {\n            return Err(\"expected major.minor.patch\".to_string());\n        }\n        let major = parts[0].parse::<u64>().map_err(|e| e.to_string())?;\n        let minor = parts[1].parse::<u64>().map_err(|e| e.to_string())?;\n        let patch = parts[2].parse::<u64>().map_err(|e| e.to_string())?;\n        Ok(Self { major, minor, patch })\n    }\n}\n",
+      "src/range.rs": "use crate::Version;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Op {\n    Ge,\n    Le,\n    Gt,\n    Lt,\n    Eq,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Comparator {\n    pub op: Op,\n    pub version: Version,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Range {\n    comparators: Vec<Comparator>,\n}\n\nimpl Range {\n    pub fn new(comparators: Vec<Comparator>) -> Self {\n        Self { comparators }\n    }\n\n    pub fn matches(&self, v: &Version) -> bool {\n        self.comparators.iter().all(|c| match c.op {\n            Op::Ge => *v >= c.version,\n            Op::Le => *v <= c.version,\n            Op::Gt => *v > c.version,\n            Op::Lt => *v < c.version,\n            Op::Eq => *v == c.version,\n        })\n    }\n}\n",
+      "tests/semver.rs": "use semver_range::{\n    range::{Comparator, Op, Range},\n    Version,\n};\n\n#[test]\nfn range_matches_ops() {\n    let r = Range::new(vec![\n        Comparator { op: Op::Ge, version: Version::new(1, 0, 0) },\n        Comparator { op: Op::Lt, version: Version::new(2, 0, 0) },\n    ]);\n    assert!(r.matches(&Version::new(1, 5, 0)));\n    assert!(!r.matches(&Version::new(2, 0, 0)));\n}\n"
+    },
+    "hidden_oracle_files": {
+      "tests/hidden_oracle.rs": "use semver_range::{\n    range::{Comparator, Op, Range},\n    Version,\n};\n\n#[test]\nfn hidden_refactor_preserves_all_ops() {\n    let r = Range::new(vec![\n        Comparator { op: Op::Gt, version: Version::new(1, 0, 0) },\n        Comparator { op: Op::Le, version: Version::new(1, 2, 0) },\n    ]);\n    assert!(!r.matches(&Version::new(1, 0, 0)));\n    assert!(r.matches(&Version::new(1, 2, 0)));\n    assert!(!r.matches(&Version::new(1, 2, 1)));\n    let eq = Range::new(vec![Comparator { op: Op::Eq, version: Version::new(0, 1, 0) }]);\n    assert!(eq.matches(&Version::new(0, 1, 0)));\n    assert!(!eq.matches(&Version::new(0, 1, 1)));\n}\n"
+    }
+  }
+]
