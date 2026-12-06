@@ -1,0 +1,180 @@
+schema: gvidon/1
+kind: protocol
+protocolKey: fplint-bc-pilot
+title: fplint 0.8.0 paired Arm B vs Arm C pilot (DeepSeek)
+
+# Pre-registered paired benchmark from docs/BENCHMARK_BC.md.
+# Runs Arm B (fplint policy + compression, no `review`) and Arm C (identical
+# policy + `fplint review HEAD` before handoff) in parallel on isolated clean
+# copies of the same base commit, then grades both captured patches against a
+# hidden behavioral oracle that neither agent stage ever sees.
+boundary:
+  inputs:
+    - name: chain_id
+      required: true
+      schema: {type: string}
+    - name: pr_index
+      required: true
+      schema: {type: integer}
+    - name: pr_kind
+      required: true
+      schema: {type: string}
+    - name: task
+      required: true
+      schema: {type: string}
+    - name: hidden_oracle_patch
+      required: false
+      schema: {type: string}
+  outputs:
+    - name: result
+      required: true
+      schema: {type: object}
+    - name: patch_b
+      required: true
+      schema: {type: object}
+    - name: patch_c
+      required: true
+      schema: {type: object}
+
+graph:
+  nodes:
+    - key: arm_b
+      executionWorkspace:
+        mode: workspace-write
+        diffPort: patch
+        diffArtifact: out/arm_b.diff
+        excludes: [target, node_modules, .venv, venv, .pytest_cache, .mypy_cache, .ruff_cache, __pycache__, .cache, dist, build]
+      body:
+        kind: agent
+        spec:
+          template: fplint-bc-arm-b
+          harness: codex
+          model: deepseek-reasoner
+          runtime: localhost/gvidon-runtime-test:1.0
+          timeoutSeconds: 1200
+          tokenBudget: 200000
+          maxAttempts: 1
+          instructions: |
+            You are solving a Rust engineering task inside an isolated Git
+            repository checkout. Follow this workflow:
+
+            1. Orient with `fplint map src`, `fplint graph SYMBOL`, and
+               `fplint context FILE:LINE`.
+            2. Implement the requested change and appropriate tests.
+            3. After each Rust edit, run `fplint --no-clippy FILE`.
+            4. Before handoff, run `fplint check` and `cargo test --locked --offline`.
+
+            Do not edit unrelated files and do not create extra files under out/.
+            The harness captures out/arm_b.diff automatically after you exit.
+
+            Return exactly one JSON object:
+            {
+              "result": {
+                "arm": "B",
+                "submitted": true,
+                "files": ["relative/path"],
+                "summary": "..."
+              }
+            }
+            No Markdown fences, no prose outside the object.
+          artifacts:
+            - key: patch_b_file
+              path: out/arm_b.diff
+              mediaType: text/x-diff
+              consumers: [adjudicate]
+      inputs:
+        task: {kind: input, port: task}
+
+    - key: arm_c
+      executionWorkspace:
+        mode: workspace-write
+        diffPort: patch
+        diffArtifact: out/arm_c.diff
+        excludes: [target, node_modules, .venv, venv, .pytest_cache, .mypy_cache, .ruff_cache, __pycache__, .cache, dist, build]
+      body:
+        kind: agent
+        spec:
+          template: fplint-bc-arm-c
+          harness: codex
+          model: deepseek-reasoner
+          runtime: localhost/gvidon-runtime-test:1.0
+          timeoutSeconds: 1200
+          tokenBudget: 200000
+          maxAttempts: 1
+          instructions: |
+            You are solving a Rust engineering task inside an isolated Git
+            repository checkout. Follow this workflow:
+
+            1. Orient with `fplint map src`, `fplint graph SYMBOL`, and
+               `fplint context FILE:LINE`.
+            2. Implement the requested change and appropriate tests.
+            3. After each Rust edit, run `fplint --no-clippy FILE`.
+            4. Run `fplint check` and `cargo test --locked --offline`.
+            5. Before final handoff, run `fplint review HEAD`. Read the base
+               SHA, changed symbols, test edits, and counterfactual results.
+               If this task is a bug fix and your new or modified tests report
+               `unchanged-behavior` or `inconclusive`, inspect whether your test
+               actually reproduces the bug on base (passing `--test-input PATH`
+               for any external fixture) and refine the test or fix before
+               finishing.
+
+            Do not edit unrelated files and do not create extra files under out/.
+            The harness captures out/arm_c.diff automatically after you exit.
+
+            Return exactly one JSON object:
+            {
+              "result": {
+                "arm": "C",
+                "submitted": true,
+                "reviewInvocations": 1,
+                "editedAfterReview": false,
+                "files": ["relative/path"],
+                "summary": "..."
+              }
+            }
+            No Markdown fences, no prose outside the object.
+          artifacts:
+            - key: patch_c_file
+              path: out/arm_c.diff
+              mediaType: text/x-diff
+              consumers: [adjudicate]
+      inputs:
+        task: {kind: input, port: task}
+
+    - key: adjudicate
+      executionWorkspace:
+        mode: workspace-write
+        excludes: [target, node_modules, .venv, venv, .pytest_cache, .mypy_cache, .ruff_cache, __pycache__, .cache, dist, build]
+      body:
+        kind: program
+        spec:
+          bundle: fplint-bc-adjudicator
+          entrypoint: ["python3", "run.py", "out/arm_b.diff", "out/arm_c.diff"]
+          runtime: localhost/gvidon-runtime-test:1.0
+          host:
+            timeoutSeconds: 1800
+            killProcessGroup: true
+          report: out/adjudication.json
+          artifacts:
+            - key: adjudication_report
+              path: out/adjudication.json
+              mediaType: application/json
+              consumers: []
+            - key: adjudication_jsonl
+              path: out/results.jsonl
+              mediaType: application/x-ndjson
+              consumers: []
+      inputs:
+        chain_id: {kind: input, port: chain_id}
+        pr_index: {kind: input, port: pr_index}
+        pr_kind: {kind: input, port: pr_kind}
+        hidden_oracle_patch: {kind: input, port: hidden_oracle_patch}
+        arm_b: {kind: output, node: arm_b, port: result}
+        arm_c: {kind: output, node: arm_c, port: result}
+        patch_b: {kind: output, node: arm_b, port: patch}
+        patch_c: {kind: output, node: arm_c, port: patch}
+
+  outputs:
+    result: {kind: output, node: adjudicate, port: result}
+    patch_b: {kind: output, node: arm_b, port: patch}
+    patch_c: {kind: output, node: arm_c, port: patch}
