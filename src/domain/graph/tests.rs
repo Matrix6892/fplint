@@ -38,10 +38,10 @@ fn try_binding_uses_the_declared_ok_type_of_the_resolved_call() {
     );
     for name in ["known", "free"] {
         let node = graph.find_symbol(name)[0];
-        assert!(node.effects.has_known_effect(), "{name}");
         assert!(node.callees.iter().any(|e| graph.nodes[e.target]
             .qualified_name
             .ends_with("Packet::inspect")));
+        assert!(node.effects.has_known_effect(), "{name}");
     }
     for name in ["uncertain", "wrapped", "shadowed"] {
         let node = graph.find_symbol(name)[0];
