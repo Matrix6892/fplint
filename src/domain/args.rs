@@ -8,6 +8,7 @@ pub enum Action {
     Doctor,
     Init,
     Verify,
+    Review(Option<String>),
     Stats(String),
     Seal(SealAction),
     Obligations,
@@ -41,8 +42,10 @@ pub enum Scope {
 pub const HELP: &str = "\
 fplint — clippy и собственные правила, одна строка на нарушение
 
-Запуск: fplint [check|doctor|init|seal|obligations|map|context|graph|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
+Запуск: fplint [review|check|doctor|init|seal|obligations|map|context|graph|verify|stats FILE] [параметры] [пути…] [-- аргументы cargo clippy]
 
+  review [BASE|BASE..HEAD] [--merge-base REF] [--staged] [--require-regression]
+         [--block-test-edit KIND] [--test-input PATH] [--format compact|json]
   --no-clippy    только собственные правила (миллисекунды, без компиляции)
   --pure ИМЯ     каталог или модуль с чистым кодом; можно повторять
                  (по умолчанию: domain, core)
@@ -74,6 +77,7 @@ pub enum Flag {
     Force,
     Mutate,
     Counterfactual,
+    RequireRegression,
     ChainOverride,
     PureOverride,
     ExplicitPaths,
@@ -92,6 +96,9 @@ pub struct Config {
     pub pure_names: Vec<String>,
     pub chain_limit: usize,
     pub base: String,
+    pub merge_base: Option<String>,
+    pub block_test_edits: Vec<String>,
+    pub test_inputs: Vec<String>,
     pub jobs: Option<std::num::NonZeroU16>,
     pub run_clippy: bool,
     pub cargo_args: Vec<String>,
@@ -181,6 +188,16 @@ fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Resul
             rest.next();
             Action::Verify
         }
+        Some("review") => {
+            rest.next();
+            let has_spec = rest.peek().is_some_and(|s| !s.starts_with('-'));
+            let spec = if has_spec {
+                rest.next().cloned()
+            } else {
+                None
+            };
+            Action::Review(spec)
+        }
         Some("stats") => {
             rest.next();
             Action::Stats(
@@ -193,105 +210,160 @@ fn action(rest: &mut std::iter::Peekable<std::slice::Iter<'_, String>>) -> Resul
     })
 }
 
-pub fn parse(args: &[String]) -> Result<Command, String> {
-    let mut paths: Vec<String> = Vec::new();
-    let mut pure_names: Vec<String> = Vec::new();
-    let mut chain_limit = 4;
-    let mut jobs = None;
-    let mut base = "HEAD".to_string();
-    let mut run_clippy = true;
-    let mut cargo_args: Vec<String> = Vec::new();
+impl Config {
+    fn defaults(action: Action) -> Self {
+        Self {
+            action,
+            format: Format::Compact,
+            profile: None,
+            budget: None,
+            flags: std::collections::BTreeSet::new(),
+            scope: Scope::All,
+            telemetry: None,
+            paths: Vec::new(),
+            pure_names: Vec::new(),
+            chain_limit: 4,
+            base: "HEAD".to_string(),
+            merge_base: None,
+            block_test_edits: Vec::new(),
+            test_inputs: Vec::new(),
+            jobs: None,
+            run_clippy: true,
+            cargo_args: Vec::new(),
+        }
+    }
+}
 
+pub fn parse(args: &[String]) -> Result<Command, String> {
     let mut rest = args.iter().peekable();
-    let action = action(&mut rest)?;
-    let mut format = Format::Compact;
-    let mut profile = None;
-    let mut budget = None;
-    let mut flags = std::collections::BTreeSet::new();
-    let mut scope = Scope::All;
-    let mut telemetry = None;
+    let mut cfg = Config::defaults(action(&mut rest)?);
 
     while let Some(arg) = rest.next() {
-        let mut value_of = |flag: &str| rest.next().cloned().ok_or(format!("после {flag} нужно значение"));
+        let mut value_of = |flag: &str| {
+            rest.next()
+                .cloned()
+                .ok_or_else(|| format!("после {flag} нужно значение"))
+        };
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
-            "--force" if action == Action::Init => {
-                flags.insert(Flag::Force);
+            "--force" if cfg.action == Action::Init => {
+                cfg.flags.insert(Flag::Force);
             }
-            "--jobs" if action == Action::Verify => {
-                jobs = Some(value_of("--jobs")?.parse().map_err(|_| "--jobs requires a positive integer")?);
+            "--jobs" if cfg.action == Action::Verify => {
+                let raw = value_of("--jobs")?;
+                cfg.jobs = Some(raw.parse().map_err(|_| "--jobs requires a positive integer")?);
             }
-            "--counterfactual" if action == Action::Verify => {
-                flags.insert(Flag::Counterfactual);
+            "--counterfactual" if cfg.action == Action::Verify => {
+                cfg.flags.insert(Flag::Counterfactual);
             }
-            "--mutate" if action == Action::Verify => {
-                flags.insert(Flag::Mutate);
+            "--mutate" if cfg.action == Action::Verify => {
+                cfg.flags.insert(Flag::Mutate);
+            }
+            "--require-regression" if matches!(cfg.action, Action::Review(_)) => {
+                cfg.flags.insert(Flag::RequireRegression);
+            }
+            "--merge-base" if matches!(cfg.action, Action::Review(_)) => {
+                cfg.merge_base = Some(value_of("--merge-base")?);
+            }
+            "--block-test-edit" if matches!(cfg.action, Action::Review(_)) => {
+                let kind = value_of("--block-test-edit")?;
+                super::review::parse_test_edit_kind(&kind)?;
+                cfg.block_test_edits.push(kind);
+            }
+            "--test-input" if matches!(cfg.action, Action::Review(_)) => {
+                cfg.test_inputs.push(value_of("--test-input")?);
             }
             "--full" => {
-                flags.insert(Flag::Full);
+                cfg.flags.insert(Flag::Full);
             }
             "--explain-config" => {
-                flags.insert(Flag::ExplainConfig);
+                cfg.flags.insert(Flag::ExplainConfig);
             }
-            "--changed" if scope == Scope::All => scope = Scope::Changed,
-            "--staged" if scope == Scope::All => scope = Scope::Staged,
-            "--format" => {
-                format = match value_of("--format")?.as_str() {
-                    "compact" => Format::Compact,
-                    "json" => Format::Json,
-                    other => return Err(format!("unknown format {other}")),
-                }
+            "--changed" if cfg.scope == Scope::All => cfg.scope = Scope::Changed,
+            "--staged" if cfg.scope == Scope::All => cfg.scope = Scope::Staged,
+            "--format" => cfg.format = parse_format(&value_of("--format")?)?,
+            "--profile" => cfg.profile = Some(Profile::parse(&value_of("--profile")?)?),
+            "--budget" => {
+                cfg.budget = Some(value_of("--budget")?.parse().map_err(|_| "invalid --budget")?);
             }
-            "--profile" => profile = Some(Profile::parse(&value_of("--profile")?)?),
-            "--budget" => budget = Some(value_of("--budget")?.parse().map_err(|_| "invalid --budget")?),
-            "--telemetry" => telemetry = Some(value_of("--telemetry")?),
-            "--no-clippy" => run_clippy = false,
-            "--pure" => pure_names.push(value_of("--pure")?),
-            "--base" => base = value_of("--base")?,
+            "--telemetry" => cfg.telemetry = Some(value_of("--telemetry")?),
+            "--no-clippy" => cfg.run_clippy = false,
+            "--pure" => cfg.pure_names.push(value_of("--pure")?),
+            "--base" => cfg.base = value_of("--base")?,
             "--chain" => {
-                flags.insert(Flag::ChainOverride);
+                cfg.flags.insert(Flag::ChainOverride);
                 let text = value_of("--chain")?;
-                chain_limit = text.parse().map_err(|_| format!("--chain: `{text}` не число"))?;
+                cfg.chain_limit = text
+                    .parse()
+                    .map_err(|_| format!("--chain: `{text}` не число"))?;
             }
-            "--" => cargo_args = rest.by_ref().cloned().collect(),
+            "--" => cfg.cargo_args = rest.by_ref().cloned().collect(),
             flag if flag.starts_with('-') => {
                 return Err(format!("неизвестный параметр `{flag}`; см. --help"))
             }
-            path => paths.push(path.to_string()),
+            path => cfg.paths.push(path.to_string()),
         }
     }
 
-    if !paths.is_empty() && !matches!(action, Action::Check | Action::Verify | Action::Seal(SealAction::Update) | Action::Obligations | Action::Map) {
+    finalize_config(&mut cfg)?;
+    Ok(Command::Run(cfg))
+}
+
+fn parse_format(raw: &str) -> Result<Format, String> {
+    match raw {
+        "compact" => Ok(Format::Compact),
+        "json" => Ok(Format::Json),
+        other => Err(format!("unknown format {other}")),
+    }
+}
+
+fn finalize_config(cfg: &mut Config) -> Result<(), String> {
+    if matches!(cfg.action, Action::Review(None)) && cfg.paths.len() == 1 {
+        if let Some(spec) = cfg.paths.pop() {
+            cfg.action = Action::Review(Some(spec));
+        }
+    }
+    if matches!(cfg.action, Action::Review(Some(_))) && cfg.merge_base.is_some() {
+        return Err("cannot combine positional review ref with --merge-base".into());
+    }
+    if matches!(cfg.action, Action::Review(Some(ref s)) if s.contains(".."))
+        && cfg.scope == Scope::Staged
+    {
+        return Err("cannot combine --staged with a commit range".into());
+    }
+    if cfg.merge_base.is_some() && cfg.scope == Scope::Staged {
+        return Err("cannot combine --staged with --merge-base".into());
+    }
+    validate_paths(&cfg.action, &cfg.paths)?;
+    if !cfg.paths.is_empty() {
+        cfg.flags.insert(Flag::ExplicitPaths);
+    }
+    if !cfg.pure_names.is_empty() {
+        cfg.flags.insert(Flag::PureOverride);
+    }
+    if cfg.paths.is_empty() {
+        cfg.paths.push(".".to_string());
+    }
+    if cfg.pure_names.is_empty() {
+        cfg.pure_names = vec!["domain".to_string(), "core".to_string()];
+    }
+    Ok(())
+}
+
+fn validate_paths(action: &Action, paths: &[String]) -> Result<(), String> {
+    if !paths.is_empty()
+        && !matches!(
+            action,
+            Action::Check
+                | Action::Verify
+                | Action::Seal(SealAction::Update)
+                | Action::Obligations
+                | Action::Map
+        )
+    {
         return Err("unexpected path after subcommand".into());
     }
-    if !paths.is_empty() {
-        flags.insert(Flag::ExplicitPaths);
-    }
-    if !pure_names.is_empty() {
-        flags.insert(Flag::PureOverride);
-    }
-    if paths.is_empty() {
-        paths.push(".".to_string());
-    }
-    if pure_names.is_empty() {
-        pure_names = vec!["domain".to_string(), "core".to_string()];
-    }
-    Ok(Command::Run(Config {
-        action,
-        format,
-        profile,
-        budget,
-        flags,
-        scope,
-        telemetry,
-        paths,
-        pure_names,
-        chain_limit,
-        jobs,
-        base,
-        run_clippy,
-        cargo_args,
-    }))
+    Ok(())
 }
 
 pub fn apply_overrides(cli: &Config, s: &mut super::config::Settings) {
@@ -422,5 +494,36 @@ mod tests {
         assert!(parse(&owned(&["--base"])).is_err());
         assert!(parse(&owned(&["--wat"])).is_err());
         assert_eq!(parse(&owned(&["src", "--help"])), Ok(Command::Help));
+    }
+
+    #[test]
+    fn review_flags_and_conflict_validation() {
+        let owned = |args: &[&str]| args.iter().map(|a| (*a).to_string()).collect::<Vec<String>>();
+        let cfg = run(&[
+            "review",
+            "--format",
+            "json",
+            "--require-regression",
+            "--block-test-edit",
+            "ChangedAssertion",
+            "--test-input",
+            "testdata/cases.json",
+            "main..fix",
+        ]);
+        assert_eq!(cfg.action, Action::Review(Some("main..fix".into())));
+        assert_eq!(cfg.format, Format::Json);
+        assert!(cfg.flags.contains(&Flag::RequireRegression));
+        assert_eq!(cfg.block_test_edits, vec!["ChangedAssertion"]);
+        assert_eq!(cfg.test_inputs, vec!["testdata/cases.json"]);
+
+        let mb = run(&["review", "--merge-base", "main"]);
+        assert_eq!(mb.action, Action::Review(None));
+        assert_eq!(mb.merge_base.as_deref(), Some("main"));
+
+        assert!(parse(&owned(&["review", "HEAD", "--merge-base", "main"])).is_err());
+        assert!(parse(&owned(&["review", "--merge-base", "main", "HEAD"])).is_err());
+        assert!(parse(&owned(&["review", "--staged", "main..fix"])).is_err());
+        assert!(parse(&owned(&["review", "--staged", "--merge-base", "main"])).is_err());
+        assert!(parse(&owned(&["review", "--block-test-edit", "NotAKind"])).is_err());
     }
 }

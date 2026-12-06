@@ -37,7 +37,7 @@ fn locate_root<'a>(anchor: &'a Path, cwd: &'a Path) -> &'a Path {
         .unwrap_or(cwd)
 }
 
-fn load_sources(
+pub(super) fn load_sources(
     root: &Path,
     paths: Vec<PathBuf>,
     excluded: &[PathBuf],
@@ -134,6 +134,7 @@ fn command(cli: &Config) -> Result<String, String> {
         | Action::Doctor
         | Action::Init
         | Action::Verify
+        | Action::Review(_)
         | Action::Stats(_)
         | Action::Seal(_)
         | Action::Obligations => Err("unsupported context command".into()),

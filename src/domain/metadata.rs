@@ -157,7 +157,7 @@ pub fn single_package(
         if section == "package" {
             if !matches!(
                 key,
-                "name" | "version" | "edition" | "description" | "license"
+                "name" | "version" | "edition" | "description" | "license" | "license-file"
             ) {
                 return None;
             }
@@ -166,7 +166,7 @@ pub fn single_package(
                 "name" if package_name(value) => name = Some(value.to_owned()),
                 "edition" if matches!(value, "2015" | "2018" | "2021" | "2024") => {}
                 "version" if plain_version(value, 3) && value.split('.').count() == 3 => {}
-                "license" | "description" => {}
+                "license" | "license-file" | "description" => {}
                 _ => return None,
             }
         } else {

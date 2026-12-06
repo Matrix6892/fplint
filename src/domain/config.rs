@@ -52,6 +52,7 @@ pub struct Settings {
     pub exclude: Vec<String>,
     pub chain_limit: usize,
     pub token_budget: usize,
+    pub review_block_test_edits: Vec<String>,
     pub rules: BTreeMap<String, Option<Severity>>,
     pub provenance: BTreeMap<String, Origin>,
 }
@@ -67,6 +68,7 @@ impl Settings {
             "forbidden_io_crates",
             "chain_limit",
             "token_budget",
+            "review_block_test_edits",
         ];
         Self {
             profile: Profile::Autoregressive,
@@ -78,6 +80,7 @@ impl Settings {
             },
             chain_limit: 4,
             token_budget: 160,
+            review_block_test_edits: Vec::new(),
             rules: BTreeMap::new(),
             provenance: keys
                 .into_iter()
@@ -105,6 +108,7 @@ impl Settings {
                 "forbidden_io_crates" => format!("{:?}", self.pure.forbidden_io_crates),
                 "token_budget" => self.token_budget.to_string(),
                 "chain_limit" => self.chain_limit.to_string(),
+                "review_block_test_edits" => format!("{:?}", self.review_block_test_edits),
                 name => self
                     .rules
                     .get(name.strip_prefix("rules.").unwrap_or(name))
@@ -157,6 +161,13 @@ impl Settings {
                     "forbidden_io_crates" => config.pure.forbidden_io_crates = value.strings()?,
                     "chain_limit" => config.chain_limit = value.integer()?,
                     "token_budget" => config.token_budget = value.integer()?,
+                    "review_block_test_edits" => {
+                        let kinds = value.strings()?;
+                        for k in &kinds {
+                            super::review::parse_test_edit_kind(k)?;
+                        }
+                        config.review_block_test_edits = kinds;
+                    }
                     _ => return Err(format!("unknown fplint setting {key}")),
                 }
             }

@@ -4,6 +4,8 @@ mod context_cmd;
 pub mod domain;
 mod events;
 mod git;
+mod review_cmd;
+mod review_runner;
 use git::git_changes;
 mod verification;
 mod verify_io;
@@ -42,6 +44,9 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Config) -> ExitCode {
+    if matches!(cli.action, Action::Review(_)) {
+        return review_cmd::run(cli);
+    }
     if matches!(cli.action, Action::Map | Action::Context(_) | Action::Graph(_)) {
         return context_cmd::run(cli);
     }

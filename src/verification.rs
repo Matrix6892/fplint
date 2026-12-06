@@ -69,6 +69,26 @@ fn metadata_args(args: &[String]) -> Vec<&str> {
     out
 }
 
+// The initial Cargo build already applied these selectors. Each libtest batch
+// addresses exactly one of the artifacts it emitted, with the same build options.
+fn batch_build_flags(args: &[String]) -> Vec<&str> {
+    let mut retained = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let (flag, inline) = arg.split_once('=').map_or((arg.as_str(), false), |(f,_)| (f,true));
+        match flag {
+            "-p" | "--package" | "--exclude" | "--bin" | "--test" | "--example" | "--bench" => {
+                if !inline { iter.next(); }
+            }
+            "--lib" | "--bins" | "--tests" | "--examples" | "--benches" | "--all-targets"
+            | "--workspace" | "--all" => {}
+            short if short.starts_with("-p") && !short.starts_with("--") => {}
+            _ => retained.push(arg.as_str()),
+        }
+    }
+    retained
+}
+
 pub(crate) struct Cargo {
     pub home: PathBuf,
     offline: bool,
@@ -76,7 +96,12 @@ pub(crate) struct Cargo {
 }
 
 impl Cargo {
-    fn new(temp: &Path, cwd: &Path, project: &Path, cli: &Config) -> Result<Self, String> {
+    pub(crate) fn for_review_project(
+        temp: &Path,
+        cwd: &Path,
+        project: &Path,
+        cli: &Config,
+    ) -> Result<(Self, Option<json::Json>), String> {
         let original = default_cargo_home(cwd);
         let isolated_home = temp.join("cargo-home");
         fs::create_dir(&isolated_home).map_err(|e| e.to_string())?;
@@ -88,6 +113,65 @@ impl Cargo {
                 }
             }
         }
+        let manifest = project.join("Cargo.toml");
+        if cli.cargo_args.is_empty()
+            && !project.ancestors().skip(1).any(|p| p.join("Cargo.toml").exists())
+            && manifest.is_file()
+        {
+            if let Ok(src) = fs::read_to_string(&manifest) {
+                if !src.contains("dev-dependencies")
+                    && !src.contains("build-dependencies")
+                    && crate::domain::metadata::single_package(
+                        &manifest,
+                        &src,
+                        project.join("target"),
+                    )
+                    .is_some_and(|m| m.packages.iter().all(|p| p.dependencies.is_empty()))
+                {
+                    return Ok((
+                        Self {
+                            home: isolated_home,
+                            offline: true,
+                            direct: false,
+                        },
+                        None,
+                    ));
+                }
+            }
+        }
+        Self::build_with_metadata(temp, cwd, project, cli, false, Some((original, isolated_home)))
+    }
+
+    fn new(temp: &Path, cwd: &Path, project: &Path, cli: &Config) -> Result<Self, String> {
+        Self::build_with_metadata(temp, cwd, project, cli, true, None).map(|(c, _)| c)
+    }
+
+    fn build_with_metadata(
+        temp: &Path,
+        cwd: &Path,
+        project: &Path,
+        cli: &Config,
+        enable_direct: bool,
+        prepared_home: Option<(Option<PathBuf>, PathBuf)>,
+    ) -> Result<(Self, Option<json::Json>), String> {
+        let (original, isolated_home) = match prepared_home {
+            Some(pair) => pair,
+            None => {
+                let original = default_cargo_home(cwd);
+                let isolated_home = temp.join("cargo-home");
+                fs::create_dir(&isolated_home).map_err(|e| e.to_string())?;
+                if let Some(orig) = &original {
+                    for config in ["config", "config.toml"] {
+                        let source = orig.join(config);
+                        if source.is_file() {
+                            fs::copy(source, isolated_home.join(config))
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+                (original, isolated_home)
+            }
+        };
         let mut cargo = Self {
             home: isolated_home,
             offline: false,
@@ -125,9 +209,10 @@ impl Cargo {
         } else {
             cargo.offline = true;
         }
-        cargo.direct = direct_args_ok(&cli.cargo_args)
+        cargo.direct = enable_direct
+            && direct_args_ok(&cli.cargo_args)
             && cargo.supports_direct(project, &temp.join("seed/project"), packages)?;
-        Ok(cargo)
+        Ok((cargo, model))
     }
 
     fn supports_direct(
@@ -168,7 +253,8 @@ impl Cargo {
     }
 
     fn command(&self, cwd: &Path) -> Process {
-        let mut command = Process::new("cargo");
+        let bin = std::env::var_os("CARGO").unwrap_or_else(|| std::ffi::OsString::from("cargo"));
+        let mut command = Process::new(bin);
         command
             .env("CARGO_HOME", &self.home)
             .env("CARGO_TERM_COLOR", "never")
@@ -232,6 +318,53 @@ impl Cargo {
             return Ok(None);
         }
         TestBinaries::parse_and_stage(root, &target, &output.stdout)
+    }
+
+    pub(crate) fn metadata_no_deps(&self, cwd: &Path, cli: &Config) -> Result<TimedOutput, String> {
+        let mut cmd = self.command(cwd);
+        cmd.args(["metadata", "--no-deps", "--format-version", "1"])
+            .args(self.offline.then_some("--offline"))
+            .args(metadata_args(&cli.cargo_args));
+        run_with_timeout(cmd, COMMAND_TIMEOUT)
+    }
+
+    pub(crate) fn compile_targets(
+        &self,
+        cwd: &Path,
+        root: &Path,
+        cli: &Config,
+        target_args: &[String],
+    ) -> Result<TimedOutput, String> {
+        let target = self.target_dir_for(root);
+        let mut cmd = self.build_command("test", cwd, &target);
+        cmd.env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
+            .env("CARGO_PROFILE_TEST_DEBUG", "0")
+            .args(["--no-run", "--message-format=json-render-diagnostics"])
+            .args(&cli.cargo_args)
+            .args(target_args);
+        run_with_timeout(cmd, COMMAND_TIMEOUT)
+    }
+
+    pub(crate) fn run_cargo_test_batch(
+        &self,
+        cwd: &Path,
+        root: &Path,
+        cli: &Config,
+        target_args: &[String],
+        test_args: &[&str],
+    ) -> Result<TimedOutput, String> {
+        let target = self.target_dir_for(root);
+        let mut cmd = self.build_command("test", cwd, &target);
+        cmd.env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
+            .env("CARGO_PROFILE_TEST_DEBUG", "0")
+            .arg("--quiet")
+            .args(batch_build_flags(&cli.cargo_args))
+            .args(target_args)
+            .arg("--")
+            .args(test_args);
+        run_with_timeout(cmd, COMMAND_TIMEOUT)
     }
 }
 

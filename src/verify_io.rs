@@ -3,7 +3,7 @@
 use crate::{checked, domain::mutate::MutationOutcome, Path, PathBuf, Process, Report};
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     process::{ExitStatus, Stdio},
     time::{Duration, Instant},
 };
@@ -210,9 +210,11 @@ pub(crate) fn outcome(out: &TimedOutput) -> Result<MutationOutcome, String> {
 pub(crate) fn copy_index(root: &Path, temp: &Path) -> Result<(), String> {
     let entries = checked(
         Process::new("git")
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .current_dir(root)
             .args(["ls-files", "--stage", "-z", "--", "."]),
     )?;
+    let mut items = Vec::new();
     for entry in entries.split_terminator('\0') {
         let (header, name) = entry.split_once('\t').ok_or("invalid index entry")?;
         let mut fields = header.split_whitespace();
@@ -221,26 +223,143 @@ pub(crate) fn copy_index(root: &Path, temp: &Path) -> Result<(), String> {
         if !matches!(mode, Some("100644" | "100755")) || fields.next() != Some("0") {
             return Err(format!("unsupported index entry: {name}"));
         }
+        items.push((name, blob, mode == Some("100755")));
+    }
+    write_git_blobs_batch(root, temp, &items)
+}
+
+/// Materialize an exact committed Git tree (`rev`) into `temp` using a single `git cat-file --batch` stream.
+pub(crate) fn copy_tree(root: &Path, rev: &str, temp: &Path) -> Result<(), String> {
+    let entries = checked(
+        Process::new("git")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .current_dir(root)
+            .args(["ls-tree", "-r", "-z", rev]),
+    )?;
+    let mut items = Vec::new();
+    for entry in entries.split_terminator('\0') {
+        let (header, name) = entry.split_once('\t').ok_or("invalid git tree entry")?;
+        let mut fields = header.split_whitespace();
+        let mode = fields.next();
+        let kind = fields.next();
+        let blob = fields.next().ok_or("missing git tree blob")?;
+        if kind != Some("blob") || !matches!(mode, Some("100644" | "100755")) {
+            continue;
+        }
+        items.push((name, blob, mode == Some("100755")));
+    }
+    write_git_blobs_batch(root, temp, &items)
+}
+
+fn write_git_blobs_batch(
+    root: &Path,
+    temp: &Path,
+    items: &[(&str, &str, bool)],
+) -> Result<(), String> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let mut child = Process::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .current_dir(root)
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("git cat-file --batch: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("git cat-file stdin unavailable")?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("git cat-file stdout unavailable")?;
+    let stderr = child.stderr.take();
+
+    let (feed_res, read_res) = std::thread::scope(|scope| {
+        let feeder = scope.spawn(move || -> io::Result<()> {
+            let mut writer = io::BufWriter::new(&mut stdin);
+            for (_, blob, _) in items {
+                writer.write_all(blob.as_bytes())?;
+                writer.write_all(b"\n")?;
+            }
+            writer.flush()
+        });
+        let reader_res = stream_git_blobs(stdout, temp, items);
+        let feed_res = match feeder.join() {
+            Ok(res) => res.map_err(|e| format!("write git cat-file stdin: {e}")),
+            Err(_) => Err("git cat-file feeder panicked".into()),
+        };
+        (feed_res, reader_res)
+    });
+
+    let mut err_buf = String::new();
+    if let Some(mut pipe) = stderr {
+        if pipe.read_to_string(&mut err_buf).is_err() {
+            err_buf.clear();
+        }
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("wait git cat-file --batch: {e}"))?;
+    read_res?;
+    feed_res?;
+    if !status.success() {
+        return Err(format!("git cat-file --batch failed: {}", err_buf.trim()));
+    }
+    Ok(())
+}
+
+fn stream_git_blobs(
+    stdout: std::process::ChildStdout,
+    temp: &Path,
+    items: &[(&str, &str, bool)],
+) -> Result<(), String> {
+    let mut reader = BufReader::new(stdout);
+    let mut header = String::new();
+    for (name, _blob, executable) in items {
+        header.clear();
+        let n = reader
+            .read_line(&mut header)
+            .map_err(|e| format!("read git blob header for {name}: {e}"))?;
+        if n == 0 {
+            return Err(format!("unexpected EOF reading git blob for {name}"));
+        }
+        let mut parts = header.split_whitespace();
+        let _oid = parts.next();
+        let kind = parts.next();
+        let size_raw = parts.next();
+        if kind != Some("blob") {
+            return Err(format!(
+                "cannot copy git blob for {name}: {}",
+                header.trim_end()
+            ));
+        }
+        let size: u64 = size_raw
+            .ok_or_else(|| format!("missing blob size for {name}"))?
+            .parse()
+            .map_err(|_| format!("invalid blob size for {name}"))?;
         let path = temp.join(name);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let dst = fs::File::create_new(&path).map_err(|e| e.to_string())?;
-        let status = Process::new("git")
-            .current_dir(root)
-            .args(["cat-file", "blob", blob])
-            .stdout(dst)
-            .status()
-            .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("cannot copy index blob for {name}"));
+        let mut dst = fs::File::create_new(&path).map_err(|e| e.to_string())?;
+        let copied = io::copy(&mut reader.by_ref().take(size), &mut dst)
+            .map_err(|e| format!("write git blob for {name}: {e}"))?;
+        if copied != size {
+            return Err(format!("truncated git blob for {name}"));
         }
+        let mut nl = [0u8; 1];
+        reader
+            .read_exact(&mut nl)
+            .map_err(|e| format!("read trailing newline for {name}: {e}"))?;
         #[cfg(unix)]
-        if mode == Some("100755") {
+        if *executable {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
                 .map_err(|e| e.to_string())?;
         }
+        #[cfg(not(unix))]
+        let _ = executable;
     }
     Ok(())
 }

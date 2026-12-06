@@ -191,6 +191,7 @@ pub fn command(cli: &Config) -> Result<(String, u8), String> {
         | Action::Doctor
         | Action::Init
         | Action::Verify
+        | Action::Review(_)
         | Action::Stats(_)
         | Action::Map
         | Action::Context(_)
