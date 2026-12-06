@@ -160,12 +160,12 @@ Deferred cleanly from `0.8.0` so Cargo features/targets/dependency complexity do
    - Generate curated `clippy.toml` (`disallowed-methods`, `disallowed-types`, `disallowed-macros` with explicit `std` item paths — never module paths like `"std::fs"`) and guide `#![cfg_attr(not(test), forbid(...))]` + `#![forbid(unsafe_code)]`.
    - Upgrade `fplint doctor` to audit and report `ambient-policy-checked` vs `path-heuristic`, listing exact missing prerequisites and documented residual exclusions.
 2. **Longitudinal benchmark with pre-registered decision rule:**
-   - Evaluate across **>= 4 independent multi-step chains** (e.g., 5–8 sequential PRs per growing multi-module codebase, avoiding single-chain error snowballing), comparing:
+   - Full pre-registered protocol for the Arm B vs Arm C (`fplint review`) paired-chain study — including the 4-chain pilot power guardrail, benign controls (refactor + spec change), hidden-oracle endpoints (`HDAR`, `PRAR`, `TTR`, `DHR`), and explicit three-way outcomes (`helped` / `did_not_help` / `insufficient_data`) — is frozen in [BENCHMARK_BC.md](BENCHMARK_BC.md) against `fplint v0.8.0` (`49a73bc`).
+   - Planned arms:
      - Arm A: `cargo` + short Clippy,
      - Arm B: `fplint` compression + policy (no `review`),
      - Arm C: **same policy + `fplint review`** (isolating the exact lift of `review`),
      - Arm D (0.9): full `fplint` (policy + boundaries + `review`).
-   - **Pre-registered decision rule:** `fplint review` remains the primary product entry point only if Arm C vs Arm B reduces accepted patches with hidden defects by **>= 15% relative** (or catches >= 1 otherwise-merged regression/weak-test defect per chain on average) with total token overhead **<= 15%** per accepted patch. Otherwise re-scope `review` or pivot positioning based on observed lift.
 
 ---
 
