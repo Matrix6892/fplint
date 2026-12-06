@@ -1,4 +1,4 @@
-# fplint 0.8.0
+# fplint 0.9.0
 
 Would this regression test have caught the bug? Run `fplint review HEAD` in a Rust Git repository. It shows the changed functions, known callers, test edits, and what happens when the changed tests run against the base revision. No project configuration is required.
 
@@ -52,10 +52,13 @@ The graph indexes source-level calls. `NO-DETECTED-IO` describes the effects the
 ```sh
 rustup component add clippy
 fplint init                       # install fplint.toml and clippy.toml
+fplint init --boundaries          # also scaffold compiler-enforced pure-crate boundaries
 fplint --no-clippy src/domain.rs   # fast source check; coverage is partial
 fplint check                      # full check with Clippy
-fplint doctor                     # inspect policy and toolchain
+fplint doctor                     # inspect policy, [workspace.lints]/forbid boundaries, and toolchain
 ```
+
+Pure-crate boundaries (`pure_crates` and optional `pure_crate_allowlist` in `fplint.toml`) audit transitive `cargo metadata` dependencies, `clippy.toml` disallowed items, and `#![forbid(...)]` / `[lints]` / `[workspace.lints]` enforcement, distinguishing `ambient-policy-checked` crates from `path-heuristic` setups.
 
 To report long iterator chains, choose `--profile strict` or set `long-chain = "advice"` or `"error"` under `[rules]` in `fplint.toml`.
 
