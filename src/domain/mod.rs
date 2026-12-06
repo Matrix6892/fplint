@@ -2,6 +2,7 @@
 //! Файлы читает и процессы запускает только `main.rs`.
 
 pub mod args;
+pub mod boundaries;
 pub mod diff;
 pub mod json;
 pub mod lexer;

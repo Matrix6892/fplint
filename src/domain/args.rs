@@ -68,8 +68,8 @@ fplint — проверка патчей в Rust-проектах
   --telemetry PATH         записать отчёт JSONL
   --full | --explain-config
 Дополнительные инструменты:
-  init [--force]    установить конфигурацию проекта
-  doctor            проверить конфигурацию и инструменты
+  init [--boundaries] [--force]    установить конфигурацию проекта (и границы чистоты)
+  doctor [-- аргументы cargo]      проверить конфигурацию, границы чистоты и инструменты
   stats FILE        прочитать журнал телеметрии
   seal [paths…] | seal --check | seal --reopen NAME --reason WHY
   obligations [paths…] [--format compact|json]
@@ -85,6 +85,7 @@ pub enum Flag {
     Full,
     ExplainConfig,
     Force,
+    Boundaries,
     Mutate,
     Counterfactual,
     RequireRegression,
@@ -258,6 +259,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "-h" | "--help" => return Ok(Command::Help),
             "--force" if cfg.action == Action::Init => {
                 cfg.flags.insert(Flag::Force);
+            }
+            "--boundaries" if cfg.action == Action::Init => {
+                cfg.flags.insert(Flag::Boundaries);
             }
             "--jobs" if cfg.action == Action::Verify => {
                 let raw = value_of("--jobs")?;
@@ -535,5 +539,11 @@ mod tests {
         assert!(parse(&owned(&["review", "--staged", "main..fix"])).is_err());
         assert!(parse(&owned(&["review", "--staged", "--merge-base", "main"])).is_err());
         assert!(parse(&owned(&["review", "--block-test-edit", "NotAKind"])).is_err());
+
+        let init_b = run(&["init", "--boundaries", "--force"]);
+        assert_eq!(init_b.action, Action::Init);
+        assert!(init_b.flags.contains(&Flag::Boundaries));
+        assert!(init_b.flags.contains(&Flag::Force));
+        assert!(parse(&owned(&["check", "--boundaries"])).is_err());
     }
 }

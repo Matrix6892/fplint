@@ -148,7 +148,7 @@ fn execute(
         })
         .unwrap_or(&cwd);
     if cli.action == Action::Init {
-        return init(root, cli.flags.contains(&Flag::Force));
+        return init(root, cli, meta.as_ref(), r);
     }
     let s = settings(root, cli)?;
     r.token_budget = Some(s.token_budget);
@@ -166,8 +166,9 @@ fn execute(
         cli.action == Action::Doctor,
         r,
     )?;
+    let resolved = resolve_pure_boundary_graph(cli, manifest.as_deref(), meta.as_ref(), &dirs, &s, r)?;
     if cli.action == Action::Doctor {
-        doctor(root, r)?;
+        doctor(root, &dirs, &s, resolved.as_ref(), r)?;
     } else {
         let boundary = if selection.explicit() || !cli.flags.contains(&Flag::ExplicitPaths) {
             meta.as_ref()
@@ -361,37 +362,196 @@ fn failure(out: &Output) -> String {
     )
 }
 
-fn init(root: &Path, force: bool) -> Result<(), String> {
-    for (name, content) in [
-        ("fplint.toml", config::CONFIG_TEMPLATE),
-        ("clippy.toml", config::CLIPPY_TOML_TEMPLATE),
-    ] {
-        let path = root.join(name);
-        if !force && path.is_file() {
-            continue;
+fn install_file(dir: &Path, name: &str, content: &str, force: bool) -> Result<bool, String> {
+    let path = dir.join(name);
+    if !force && path.is_file() {
+        return Ok(false);
+    }
+    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let write_result = {
+        let mut file =
+            fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        file.write_all(content.as_bytes())
+    };
+    let install = write_result.and_then(|()| {
+        if force {
+            return fs::rename(&temp, &path);
         }
-        let temp = root.join(format!(".{name}.{}.tmp", std::process::id()));
-        let write_result = {
-            let mut file =
-                fs::File::create_new(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
-            file.write_all(content.as_bytes())
-        };
-        let install = write_result.and_then(|()| {
-            if force {
-                return fs::rename(&temp, &path);
-            }
-            match fs::hard_link(&temp, &path) {
-                Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_file() => Ok(()),
-                result => result,
-            }
+        match fs::hard_link(&temp, &path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_file() => Ok(()),
+            result => result,
+        }
+    });
+    if install.is_err() || !force {
+        fs::remove_file(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+    }
+    install.map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(true)
+}
+
+fn init(
+    root: &Path,
+    cli: &Config,
+    meta: Option<&WorkspaceMeta>,
+    r: &mut Report,
+) -> Result<(), String> {
+    let force = cli.flags.contains(&Flag::Force);
+    let boundaries = cli.flags.contains(&Flag::Boundaries);
+    install_file(root, "fplint.toml", config::CONFIG_TEMPLATE, force)?;
+    if !boundaries {
+        install_file(root, "clippy.toml", config::CLIPPY_TOML_TEMPLATE, force)?;
+        return Ok(());
+    }
+    let s = settings(root, cli)?;
+    let pure_pkgs: Vec<_> = meta
+        .map(|m| {
+            m.packages
+                .iter()
+                .filter(|p| s.pure.pure_crates.contains(&p.name))
+                .collect()
+        })
+        .unwrap_or_default();
+    let root_is_pure = pure_pkgs.iter().any(|p| p.root_dir == root);
+    let root_clippy = if root_is_pure {
+        domain::boundaries::BOUNDARIES_CLIPPY_TOML_TEMPLATE
+    } else {
+        config::CLIPPY_TOML_TEMPLATE
+    };
+    install_file(root, "clippy.toml", root_clippy, force)?;
+    if pure_pkgs.is_empty() {
+        r.notices.push(report::Notice {
+            file: "fplint.toml".into(),
+            message: format!(
+                "boundaries: no workspace crate matched pure_crates {:?}; set pure_crates = [\"<crate>\"] in fplint.toml and re-run `fplint init --boundaries`",
+                s.pure.pure_crates
+            ),
         });
-        if install.is_err() || !force {
-            fs::remove_file(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        return Ok(());
+    }
+    for pkg in pure_pkgs {
+        if pkg.root_dir != root {
+            install_file(
+                &pkg.root_dir,
+                "clippy.toml",
+                domain::boundaries::BOUNDARIES_CLIPPY_TOML_TEMPLATE,
+                force,
+            )?;
         }
-        install.map_err(|e| format!("{}: {e}", path.display()))?;
+        let clippy_rel = rel_slash(
+            pkg.root_dir
+                .join("clippy.toml")
+                .strip_prefix(root)
+                .unwrap_or(Path::new("clippy.toml")),
+        )?;
+        let entry_path = if pkg.root_dir.join("src/lib.rs").is_file() {
+            pkg.root_dir.join("src/lib.rs")
+        } else {
+            pkg.root_dir.join("src/main.rs")
+        };
+        let entry_rel = rel_slash(
+            entry_path
+                .strip_prefix(root)
+                .unwrap_or(Path::new("src/lib.rs")),
+        )?;
+        r.notices.push(report::Notice {
+            file: clippy_rel,
+            message: format!(
+                "boundaries ready for `{}`; add to top of {entry_rel}: {}",
+                pkg.name,
+                domain::boundaries::BOUNDARY_ATTRIBUTES_SNIPPET.replace('\n', " ")
+            ),
+        });
     }
     Ok(())
 }
+
+fn resolve_pure_boundary_graph(
+    cli: &Config,
+    manifest: Option<&Path>,
+    meta: Option<&WorkspaceMeta>,
+    dirs: &[PathBuf],
+    s: &Settings,
+    r: &mut Report,
+) -> Result<Option<domain::boundaries::ResolvedGraph>, String> {
+    let (Some(manifest), Some(meta)) = (manifest, meta) else {
+        return Ok(None);
+    };
+    let has_pure_in_scope = meta
+        .packages
+        .iter()
+        .any(|p| s.pure.pure_crates.contains(&p.name) && dirs.contains(&p.root_dir));
+    if !has_pure_in_scope {
+        return Ok(None);
+    }
+    let allow_network = cli.action == Action::Doctor || cli.run_clippy;
+    let Some(graph) = resolved_cargo_metadata(manifest, &cli.cargo_args, allow_network)? else {
+        return Ok(None);
+    };
+    r.findings.retain(|f| f.rule != "pure-crate-dependency");
+    r.findings.extend(
+        graph
+            .transitive_violations(&s.pure, dirs)
+            .into_iter()
+            .map(|v| v.to_finding()),
+    );
+    Ok(Some(graph))
+}
+
+fn resolved_cargo_metadata(
+    manifest: &Path,
+    cargo_args: &[String],
+    allow_network: bool,
+) -> Result<Option<domain::boundaries::ResolvedGraph>, String> {
+    let forwarded = forward_metadata_flags(cargo_args);
+    let run_meta = |offline: bool| -> Result<String, String> {
+        let mut cmd = Process::new("cargo");
+        cmd.args(["metadata", "--format-version", "1", "--manifest-path"])
+            .arg(manifest)
+            .args(offline.then_some("--offline"))
+            .args(&forwarded);
+        checked(&mut cmd)
+    };
+    let raw = match run_meta(true) {
+        Ok(raw) => raw,
+        Err(_) if allow_network => run_meta(false)?,
+        Err(_) => return Ok(None),
+    };
+    domain::boundaries::ResolvedGraph::parse(&raw).map(Some)
+}
+
+fn forward_metadata_flags(cargo_args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut it = cargo_args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--all-features" | "--no-default-features" => out.push(arg.clone()),
+            "--features" | "-F" | "--filter-platform" => {
+                if let Some(val) = it.next() {
+                    out.push(arg.clone());
+                    out.push(val.clone());
+                }
+            }
+            "--target" => {
+                if let Some(val) = it.next() {
+                    out.push("--filter-platform".into());
+                    out.push(val.clone());
+                }
+            }
+            s if s.starts_with("--features=")
+                || s.starts_with("-F")
+                || s.starts_with("--filter-platform=") =>
+            {
+                out.push(s.to_owned());
+            }
+            s if s.starts_with("--target=") => {
+                out.push(format!("--filter-platform={}", &s["--target=".len()..]));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
     let write_result = {
@@ -407,7 +567,13 @@ fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
     }
     result.map_err(|e| format!("{}: {e}", path.display()))
 }
-fn doctor(root: &Path, r: &mut Report) -> Result<(), String> {
+fn doctor(
+    root: &Path,
+    dirs: &[PathBuf],
+    s: &Settings,
+    resolved: Option<&domain::boundaries::ResolvedGraph>,
+    r: &mut Report,
+) -> Result<(), String> {
     for (tool, args) in [
         ("cargo", vec!["--version"]),
         ("rustc", vec!["--version"]),
@@ -423,6 +589,26 @@ fn doctor(root: &Path, r: &mut Report) -> Result<(), String> {
             .into_iter()
             .map(|i| i.0),
     );
+    if let Some(graph) = resolved {
+        for pkg in graph.workspace_pure_packages(&s.pure, dirs) {
+            let local_clippy = optional_text(&pkg.root_dir.join("clippy.toml"))?;
+            let effective_clippy = local_clippy.as_deref().or(clippy.as_deref());
+            let entry_src = pkg
+                .primary_entry()
+                .map(optional_text)
+                .transpose()?
+                .flatten();
+            let violations = graph.violations_for_package(pkg, &s.pure);
+            let audit = domain::boundaries::audit_pure_crate_boundary(
+                pkg,
+                graph.workspace_root(),
+                effective_clippy,
+                entry_src.as_deref(),
+                violations,
+            );
+            r.notices.push(audit.notice());
+        }
+    }
     Ok(())
 }
 

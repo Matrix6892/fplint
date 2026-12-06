@@ -42,6 +42,7 @@ pub struct PureConfig {
     pub pure_dirs: Vec<String>,
     pub pure_crates: Vec<String>,
     pub forbidden_io_crates: Vec<String>,
+    pub pure_crate_allowlist: Option<Vec<String>>,
 }
 
 // fplint: allow(public-validated-field): Settings fields are intentionally mutable after TOML parsing so CLI overrides can overlay them
@@ -77,6 +78,7 @@ impl Settings {
                 pure_dirs: names(&["domain", "core"]),
                 pure_crates: names(&["domain", "core"]),
                 forbidden_io_crates: names(super::rules::DEFAULT_IO_CRATES),
+                pure_crate_allowlist: None,
             },
             chain_limit: 4,
             token_budget: 160,
@@ -105,6 +107,7 @@ impl Settings {
                 "exclude" => format!("{:?}", self.exclude),
                 "pure_dirs" => format!("{:?}", self.pure.pure_dirs),
                 "pure_crates" => format!("{:?}", self.pure.pure_crates),
+                "pure_crate_allowlist" => format!("{:?}", self.pure.pure_crate_allowlist),
                 "forbidden_io_crates" => format!("{:?}", self.pure.forbidden_io_crates),
                 "token_budget" => self.token_budget.to_string(),
                 "chain_limit" => self.chain_limit.to_string(),
@@ -155,6 +158,7 @@ impl Settings {
                     "exclude" => config.exclude = value.strings()?,
                     "pure_dirs" => config.pure.pure_dirs = value.strings()?,
                     "pure_crates" => config.pure.pure_crates = value.strings()?,
+                    "pure_crate_allowlist" => config.pure.pure_crate_allowlist = Some(value.strings()?),
                     "forbidden_io_crates" => config.pure.forbidden_io_crates = value.strings()?,
                     "chain_limit" => config.chain_limit = value.integer()?,
                     "token_budget" => config.token_budget = value.integer()?,
@@ -349,14 +353,28 @@ fn document(src: &str) -> Result<BTreeMap<String, Value>, String> {
     Ok(result)
 }
 
+pub(crate) fn clippy_toml_has_entry(
+    src: &str,
+    setting: &str,
+    path: &str,
+) -> Result<bool, String> {
+    let table = document(src)?;
+    Ok(match table.get(setting) {
+        Some(Value::Array(a)) => a.iter().any(|v| {
+            let name = match v {
+                Value::Table(t) => t.get("path").and_then(|p| p.string().ok()),
+                Value::Text(_) | Value::Bare(_) | Value::Array(_) => v.string().ok(),
+            };
+            name == Some(path)
+        }),
+        _ => false,
+    })
+}
+
 pub struct DoctorIssue(pub String);
 pub fn audit_clippy_toml(content: Option<&str>) -> Vec<DoctorIssue> {
     let Some(src) = content else {
         return vec![DoctorIssue("missing clippy.toml".into())];
-    };
-    let table = match document(src) {
-        Ok(t) => t,
-        Err(e) => return vec![DoctorIssue(format!("clippy.toml: {e}"))],
     };
     let required = [
         ("disallowed-types", "std::cell::RefCell"),
@@ -364,18 +382,10 @@ pub fn audit_clippy_toml(content: Option<&str>) -> Vec<DoctorIssue> {
     ];
     let mut issues = Vec::new();
     for (setting, path) in required {
-        let configured = match table.get(setting) {
-            Some(Value::Array(a)) => a.iter().any(|v| {
-                let name = match v {
-                    Value::Table(t) => t.get("path").and_then(|p| p.string().ok()),
-                    Value::Text(_) | Value::Bare(_) | Value::Array(_) => v.string().ok(),
-                };
-                name == Some(path)
-            }),
-            _ => false,
-        };
-        if !configured {
-            issues.push(DoctorIssue(format!("clippy.toml: {setting} missing {path}")));
+        match clippy_toml_has_entry(src, setting, path) {
+            Ok(true) => {}
+            Ok(false) => issues.push(DoctorIssue(format!("clippy.toml: {setting} missing {path}"))),
+            Err(e) => return vec![DoctorIssue(format!("clippy.toml: {e}"))],
         }
     }
     issues
